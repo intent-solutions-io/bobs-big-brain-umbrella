@@ -1,10 +1,18 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-compiler/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-11-30T06:01:17Z -->
+<!-- fetched-at: 2026-12-01T02:39:51Z -->
 
 # Changelog
 
 ## [Unreleased]
+
+### Changed
+
+- Align the npm development dependency and vendored audit-harness with published
+  2.0.0. Retain the Compiler's policy inventory and thresholds; record the exact
+  upstream payloads in the local source supplement. Currency text and fail-closed
+  scanner behavior follow the bundled migration guide. No live brain deployment
+  or adoption of unpublished harness 3.0.0 is included.
 
 ### Added
 

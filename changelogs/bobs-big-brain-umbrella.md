@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/intent-solutions-io/bobs-big-brain-umbrella/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-11-30T06:01:17Z -->
+<!-- fetched-at: 2026-12-01T02:39:51Z -->
 
 # Changelog
 
@@ -11,6 +11,14 @@ engine and plugin repos. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Changed
+
+- Align the vendored audit-harness with published v2.0.0, preserving the existing
+  shell wrapper and all six policy pins. Record 63 installer payload identities
+  plus the pinned SemVer document needed by the migration links. Upstream tool
+  claims remain separate from Brain policy; this source update does not deploy
+  runtime scripts or adopt unpublished 3.0.0 behavior.
 
 ### Fixed
 
