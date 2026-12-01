@@ -33,6 +33,10 @@ bash scripts/test-teamkb-compile-lock.sh             # shellcheck workflow: comp
 shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints every tracked shebang file
 ```
 
+- Vendored audit-harness release: **v2.0.0**, identified by `.audit-harness/BBB-SOURCE.json`.
+  `scripts/audit-harness` remains the upstream shell wrapper; Node-only commands and
+  Node timeout supervision do not become shell-wrapper capabilities. Upstream migration
+  documents and the separately included SemVer contract retain their upstream scope.
 - **`.harness-hash` pins every workflow file and `scripts/lint-forbidden-words.sh`.** Editing any of
   them fails `audit-harness verify` until you re-pin with `./scripts/audit-harness init` after review.
 - After editing `system-graph.yml`, regenerate the doc block with
