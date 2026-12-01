@@ -8,6 +8,14 @@ engine and plugin repos. Format based on
 
 ## [Unreleased]
 
+### Changed
+
+- Align the vendored audit-harness with published v2.0.0, preserving the existing
+  shell wrapper and all six policy pins. Record 63 installer payload identities
+  plus the pinned SemVer document needed by the migration links. Upstream tool
+  claims remain separate from Brain policy; this source update does not deploy
+  runtime scripts or adopt unpublished 3.0.0 behavior.
+
 ### Fixed
 
 - **Preserve separately managed quality observers:** full compiler deployment now
