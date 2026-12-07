@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-07T06:01:31Z -->
+<!-- fetched-at: 2026-12-07T19:45:58Z -->
 
 # Changelog
 
@@ -13,6 +13,15 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 ## [Unreleased]
 
 ### Added
+
+- Add one host-neutral session-end capture entry, `node plugin-runtime/bootstrap.cjs capture
+  [--host <name>]`, that normalises Claude Code, Codex, Grok Build, Cursor, Copilot CLI and Cline
+  hook payloads and launches the existing opt-in, team-only distiller detached. The Claude hook
+  file is now a shim with unchanged session keys. Other hosts are fixture-tested, not yet
+  live-tested. Refs bead `compile-then-govern-e7j.1`, #104.
+- Add Agent Plugins 1.0 root manifests (`plugin.json`, `mcp.json`) beside the unchanged
+  `.claude-plugin/`, and a manifest-drift test that validates them against the vendored published
+  schemas.
 
 - Add separate hand-authored skill eval profiles for synthetic response-policy and
   sibling-trigger cases; no real brain writes, provider run or schedule activation.
