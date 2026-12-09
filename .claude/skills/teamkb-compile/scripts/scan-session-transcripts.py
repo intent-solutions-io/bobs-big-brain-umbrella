@@ -33,6 +33,22 @@ from pathlib import Path
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
 
+# Transcript directories never read by the compile. Sessions in these projects
+# handle applicant records, agreements and correspondence under the project's
+# own custody, so their transcripts must not reach the compile model provider.
+# Matching is by substring of the encoded project directory name, so agent
+# worktree sessions of the same repository are excluded too. Extend with
+# TEAMKB_TRANSCRIPT_EXCLUDE (comma-separated substrings); it cannot remove
+# these defaults.
+CUSTODY_EXCLUDED_PROJECTS = ("catalyst-onboarding", "solution-catalyst")
+
+
+def excluded_project(dir_name: str) -> bool:
+    import os
+
+    extra = [x.strip() for x in os.environ.get("TEAMKB_TRANSCRIPT_EXCLUDE", "").split(",") if x.strip()]
+    return any(marker in dir_name for marker in (*CUSTODY_EXCLUDED_PROJECTS, *extra))
+
 # Max chars of assistant text to include per message (avoid dumping 10MB agent results)
 MAX_ASSISTANT_CHARS = 500
 
@@ -171,6 +187,8 @@ def scan_all_projects(start_ts: datetime, end_ts: datetime) -> dict:
 
     for project_dir in sorted(PROJECTS_DIR.iterdir()):
         if not project_dir.is_dir():
+            continue
+        if excluded_project(project_dir.name):
             continue
 
         project_name = project_name_from_dir(project_dir.name)
