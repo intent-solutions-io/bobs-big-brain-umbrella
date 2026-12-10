@@ -199,11 +199,12 @@ and the correct backup/DR scope are **code-verified** in
   `TEAMKB_API_URL`: **local** (default, in-process `~/.teamkb`) and **team** (remote proxy to the live
   brain over the tailnet with a per-user token). **Local mode exposes the six core `brain_*` tools
   in-process** (read: `brain_search` / `brain_status` / `brain_audit_verify`; write: `brain_capture` /
-  `brain_govern` / `brain_transition`); **team mode registers nine tools** in
-  `src/remote-server.ts`: `brain_search` / `brain_status` / `brain_capture` (member) plus admin-only
+  `brain_govern` / `brain_transition`); **team mode registers ten tools** in
+  `src/remote-server.ts`: `brain_search` / `brain_status` / `brain_capture` / `brain_audit_verify` (member;
+  the team verify reports the server's hash-chain re-walk, with no anchor check — plugin #117) plus admin-only
   `brain_transition` / `brain_inbox` / `brain_approve` / `brain_reject` / `brain_holds` /
-  `brain_hold_recommend` (the two holds tools are unreleased past tag v1.2.0); `brain_govern` and
-  `brain_audit_verify` are local-only — the team write loop shipped via plugin PR #8 (`650.2` closed 2026-06-25).
+  `brain_hold_recommend` (the two holds tools are unreleased past tag v1.2.0); `brain_govern` is
+  local-only — the team write loop shipped via plugin PR #8 (`650.2` closed 2026-06-25).
   Only the DATA + `TEAMKB_API_URL` + token are private. What's left is **publish + hardening, not
   architecture**: `650.3` (publish to the marketplaces; deferred → 2026-09-01), `650.6` (API hardening:
   token expiry/rotation, anon health probe, dedicated tailnet VM; deferred → 2026-08-15).
