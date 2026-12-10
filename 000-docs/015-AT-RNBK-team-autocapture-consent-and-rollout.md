@@ -53,12 +53,32 @@ These are enforced by code, not by promise:
 
 | Concern | The guarantee |
 |---|---|
-| "Does my whole transcript get uploaded?" | **No.** Your raw transcript never leaves your machine. Only the distilled learnings the model judges durable are sent. |
+| "Does my whole transcript get uploaded?" | **Not to the team brain.** The brain only ever receives the distilled learnings. But the distiller is a model run, so your session transcript **is** read by a model provider. See [§3a](#3a-where-your-transcript-text-goes) for every provider involved. |
 | "Will it capture my secrets / API keys / PII?" | **No.** The distiller is instructed to strip them, **and** the server's deterministic disclosure gate blocks any secret/PII/credential as a hard backstop — a capture carrying one is refused, not stored. |
 | "Can it write straight into the brain?" | **No.** Your token is a **member** token: it can only *propose*. Every proposal lands **quarantined** and is governed + agent-reviewed before anything becomes durable memory — with a receipt naming who/what decided. |
 | "Will it slow down or break my session?" | **No.** The distiller runs **detached in the background**; the hook itself does nothing but launch it and exit. Any error goes to a local log, never your terminal. |
 | "Does it run all the time / on my personal stuff?" | Only in **team mode** (your `TEAMKB_API_URL` + token set), only after **you** enabled it, and you can pause it in one command. |
 | "Is it on the moment I install the plugin?" | **No.** It is **not** a plugin hook — installing the plugin does nothing. It runs only after you deliberately run the enable script and consent. |
+
+## 3a. Where your transcript text goes
+
+The team brain stores only distilled proposals, but transcript text does reach model providers.
+Every path, stated plainly:
+
+| Path | Whose transcripts | Which provider receives the text | Code |
+|---|---|---|---|
+| Auto-capture distiller (this document) | Yours, on your machine, after you consent | The model provider your Claude Code is configured to use (Anthropic by default). The distiller is a headless Claude Code run, so it is the same disclosure as any other session you run. | `bobs-big-brain-plugin` `plugin-runtime/capture.cjs`, `hooks/README.md` |
+| Nightly compile on the brain owner's dev box | Only that box's own Claude Code sessions. Teammates' transcripts never reach it. | MiniMax (`MiniMax-M3`), through the nightly `/teamkb-compile` agent run | `bin/teamkb-compile-daily.sh` (umbrella), compiler `scripts/distiller/` |
+
+**Excluded from both paths:**
+- Sessions in applicant-custody projects (`catalyst-onboarding`, `solution-catalyst`) are never
+  distilled. The capture side enforces this in code (`custodyExclusion` in `capture.cjs`, plugin
+  PR #110); `TEAMKB_CAPTURE_EXCLUDE` can add markers but cannot remove these.
+- The nightly compile skips the projects named in `TEAMKB_TRANSCRIPT_EXCLUDE` (set in the dev-box
+  crontab) and applicant-custody transcripts (umbrella PR #142).
+
+Neither exclusion is a promise about other software on your machine: Claude Code itself still sends
+your sessions to its configured provider whenever you use it.
 
 ## 4. You stay in control
 
@@ -122,7 +142,8 @@ this and said yes.
 
 - **"Can Jeremy see my transcripts?"** No. He sees the *proposals* that reach the inbox
   (the distilled learnings), the same as if you'd `/brain-save`d them — never the raw
-  session. Claude Code transcripts are local-only by design.
+  session. Your transcript files stay on your machine, but their text is read by your Claude
+  Code model provider when the distiller runs ([§3a](#3a-where-your-transcript-text-goes)).
 - **"What if the network's down when my session ends?"** The proposal is queued to a
   durable outbox and sent on the next successful capture — it's neither lost nor
   duplicated (Track 2 / `jfv.9`).
