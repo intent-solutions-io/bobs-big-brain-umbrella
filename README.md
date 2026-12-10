@@ -220,7 +220,7 @@ Honesty is the whole point of a receipt, so here's the trust model, stated per m
 |---|---|
 | Local governance chain | Integrity and ordering checks over stored events. A writer able to edit and re-hash the whole chain can defeat a chain-only check. |
 | Local anchor log and git witness | The plugin attempts to commit chain-head snapshots. Retained prior snapshots can reveal rewrites; anchor or git failure can leave a write without a fresh witness. Local commit success does not prove a remote push or independent witness. |
-| Shared service | The team plugin is an authenticated proxy; it does not expose local `brain_audit_verify`. A remote service or pushed anchor alone does not prove per-actor attribution or non-repudiation. |
+| Shared service | The team plugin is an authenticated proxy. Its `brain_audit_verify` reports the server's re-walk of the governance hash chain; the local anchor cross-check runs only in local mode. A remote service or pushed anchor alone does not prove per-actor attribution or non-repudiation. |
 
 The trail is **tamper-evident, not tamper-proof**. Someone able to rewrite the store, anchor log and witness can evade those local checks. No immutable-storage or blockchain claim is made. Signed merge anchors have their own contract; they are not a universal identity guarantee for every local or remote write.
 
