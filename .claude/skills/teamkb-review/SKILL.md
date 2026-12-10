@@ -111,6 +111,12 @@ knows. Then assign one verdict:
   disclosure gate is a backstop, not your primary judgment — a refused approval means you misjudged.)
 - **A 422 from `brain_approve` is the govern layer working** — the deterministic rules refused it
   (secret/duplicate). Record it as *held-by-the-rules*; do not retry or route around it.
+- **Never re-capture a refused candidate yourself.** If you judge a refusal a false positive on a
+  span that can be removed without changing the lesson, say so in the summary line for a human.
+  Whoever salvages it (an operator or an interactive session) re-proposes the cleaned copy with
+  `brain_capture { …, derivedFromCandidateId: <refused candidate id> }` *before* rejecting the
+  original. The server checks that id and stamps the original proposer onto the copy, so the
+  audit trail keeps who proposed the knowledge (bead gy905.14).
 - **`reason` is mandatory and lands on the audit chain** — write a specific one-line justification
   (why promote / why reject), not "looks good."
 - One verdict per candidate. Process every candidate in the queue.
