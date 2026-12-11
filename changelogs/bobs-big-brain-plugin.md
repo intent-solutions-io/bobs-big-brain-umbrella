@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-07T21:06:41Z -->
+<!-- fetched-at: 2026-12-11T06:13:46Z -->
 
 # Changelog
 
@@ -14,6 +14,11 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 
 ### Added
 
+- Add `node plugin-runtime/bootstrap.cjs http [--port <n>]`: the same MCP server over loopback MCP
+  Streamable HTTP, as a zero-dependency bridge to the stdio server. Loopback-only binding,
+  required bearer token (`TEAMKB_HTTP_TOKEN` or an owner-only `~/.teamkb/http-token`), and refusal
+  of foreign browser origins. Exercised with `curl` and the official MCP TypeScript SDK client; not
+  yet with any hosted web connector. Refs bead `compile-then-govern-e7j.5`, #104.
 - Add a Hermes Agent memory provider in `adapters/hermes/governed-brain/`: tool passthrough,
   `prefetch` recall through `brain_search` with `qmd://` citations, and opt-in session-end capture
   through `bootstrap.cjs capture --host hermes` (owner-only session file). Loaded and exercised
