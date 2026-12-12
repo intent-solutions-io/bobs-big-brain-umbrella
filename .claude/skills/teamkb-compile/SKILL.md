@@ -93,8 +93,12 @@ Examples: `/teamkb-compile` · `/teamkb-compile 2026-06-27` · `/teamkb-compile 
   not in `enabledPlugins`, so headless `claude -p` would otherwise have no `brain_*` tools).
 - `qmd` on `PATH` so the govern step can refresh the search index after a promotion. If absent, capture
   + govern + the audit receipt still complete; only fresh-search visibility waits.
-- All project repos cloned under `/home/jeremy/000-projects/` (no cloning needed). `gh` authenticated for
-  PR data; `bd` for closed-bead history.
+- All project repos cloned under one directory: `TEAMKB_COMPILE_PROJECTS_ROOT` (default
+  `~/000-projects`; no cloning needed). `gh` authenticated for PR data; `bd` for closed-bead history.
+- Settings the brain MCP config names, which the nightly wrapper refuses to run without:
+  `TEAMKB_TENANT_ID` (the tenant to write to; there is no default) and `TEAMKB_PLUGIN_RUNTIME`
+  (absolute path of the plugin's `plugin-runtime/governed-brain.cjs`). Session transcripts are read
+  from `TEAMKB_TRANSCRIPT_ROOT` (default `~/.claude/projects`).
 
 ## Instructions
 

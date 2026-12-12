@@ -3,12 +3,12 @@
     "governed-brain": {
       "command": "node",
       "args": [
-        "${HOME}/000-projects/bobs-big-brain-plugin/plugin-runtime/governed-brain.cjs"
+        "${TEAMKB_PLUGIN_RUNTIME}"
       ],
       "env": {
         "TEAMKB_API_URL": "${TEAMKB_API_URL}",
         "TEAMKB_API_TOKEN": "${TEAMKB_REVIEW_AGENT_TOKEN}",
-        "TEAMKB_TENANT_ID": "intent-solutions"
+        "TEAMKB_TENANT_ID": "${TEAMKB_TENANT_ID}"
       }
     }
   }

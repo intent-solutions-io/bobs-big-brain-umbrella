@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the real gatherer using disposable Git history and no external tools."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -120,6 +121,67 @@ class GatherSignalsTest(unittest.TestCase):
         self.assertIn('Total commits across all refs: 0', out)
         self.assertIn('(no decision records added/modified in window)', out)
         self.assertIn('total: 0 commits across all refs', err)
+
+
+
+SKILLS = Path(__file__).resolve().parents[1] / '.claude/skills'
+SCAN = SKILLS / 'teamkb-compile/scripts/scan-session-transcripts.py'
+
+
+class SkillPortabilityTest(unittest.TestCase):
+    """The compile and review skills carry no tenant, user or checkout of ours."""
+
+    def test_mcp_configs_take_tenant_and_plugin_from_settings(self):
+        for name in ('teamkb-compile/scripts/brain-mcp-config.json',
+                     'teamkb-review/scripts/review-mcp-config.json'):
+            text = (SKILLS / name).read_text()
+            server = json.loads(text)['mcpServers']['governed-brain']
+            self.assertEqual(server['args'], ['${TEAMKB_PLUGIN_RUNTIME}'], name)
+            self.assertEqual(server['env']['TEAMKB_TENANT_ID'], '${TEAMKB_TENANT_ID}', name)
+            for ours in ('intent-solutions', '000-projects', '/home/'):
+                self.assertNotIn(ours, text, name)
+
+    def scan(self, home, root, env=None):
+        sessions = Path(home) / 'store' / '-home-ada-work-repo-a'
+        sessions.mkdir(parents=True)
+        (sessions / 's.jsonl').write_text(json.dumps({
+            'type': 'user', 'timestamp': '2026-12-01T10:00:00Z',
+            'message': {'role': 'user', 'content': 'hello from repo a'}}) + '\n')
+        run_env = {'PATH': os.environ['PATH'], 'HOME': home,
+                   'TEAMKB_TRANSCRIPT_ROOT': str(Path(home) / 'store'), **(env or {})}
+        if root:
+            run_env['TEAMKB_COMPILE_PROJECTS_ROOT'] = root
+        return subprocess.run(['python3', str(SCAN), '--start', '2026-12-01'],
+                              env=run_env, capture_output=True, text=True, check=False)
+
+    def test_transcripts_are_read_from_the_configured_root_and_named_from_its_layout(self):
+        with tempfile.TemporaryDirectory() as home:
+            result = self.scan(home, '/home/ada/work')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('repo-a', result.stdout)
+            self.assertIn('hello from repo a', result.stdout)
+            self.assertNotIn('home-ada-work-repo-a', result.stdout)
+
+    def test_name_prefixes_follow_home_and_projects_root(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('scan', SCAN)
+        module = importlib.util.module_from_spec(spec)
+        old = {k: os.environ.get(k) for k in ('HOME', 'TEAMKB_COMPILE_PROJECTS_ROOT')}
+        try:
+            os.environ['HOME'] = '/home/ada'
+            os.environ.pop('TEAMKB_COMPILE_PROJECTS_ROOT', None)
+            spec.loader.exec_module(module)
+            self.assertEqual(module.project_name_from_dir('-home-ada-000-projects-brain'), 'brain')
+            self.assertEqual(module.project_name_from_dir('-home-ada'), 'home-ada')
+            os.environ['TEAMKB_COMPILE_PROJECTS_ROOT'] = '/srv/code.d'
+            self.assertEqual(module.project_name_from_dir('-srv-code-d-api'), 'api')
+            self.assertEqual(module.project_name_from_dir('-home-bob-x'), 'home-bob-x')
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 if __name__ == '__main__':
