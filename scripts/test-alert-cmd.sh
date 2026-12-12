@@ -74,6 +74,8 @@ assert ctype == "application/json", ctype
 assert d == {"severity": "critical", "topic": "sys-incidents", "text": line, "content": line}, d
 PY
 if grep -q 'secret-token' "$work/out"; then fail 'webhook: never prints the URL'; else pass 'webhook: never prints the URL'; fi
+echo 302 >"$work/code"
+expect_rc 1 'webhook: a redirect is refused, not counted as delivered' "$webhook" high sys-incidents x
 echo 500 >"$work/code"
 expect_rc 1 'webhook: a non-2xx answer is refused' "$webhook" high sys-incidents x
 if grep -q 'secret-token' "$work/out"; then fail 'webhook: a refusal does not print the URL'; else pass 'webhook: a refusal does not print the URL'; fi

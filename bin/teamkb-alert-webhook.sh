@@ -36,8 +36,14 @@ line = f"[{severity}] {topic}: {text}"
 print(json.dumps({"severity": severity, "topic": topic, "text": line, "content": line}))
 ' "$1" "$2" "$3")" || exit 70
 
-if ! printf '%s' "$body" | curl -fsS --max-time 10 -o /dev/null \
-  -H 'Content-Type: application/json' --data-binary @- "$url" 2>/dev/null; then
-  echo "teamkb-alert-webhook: the webhook did not accept the alert" >&2
-  exit 1
-fi
+# Success is a 2xx status only: curl --fail lets redirects (3xx) through, and
+# redirects are not followed, so a 302 would otherwise count as delivered.
+code="$(printf '%s' "$body" | curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+  -H 'Content-Type: application/json' --data-binary @- "$url" 2>/dev/null)" || code="${code:-000}"
+case "$code" in
+  2[0-9][0-9]) ;;
+  *)
+    echo "teamkb-alert-webhook: the webhook did not accept the alert (HTTP ${code:-000})" >&2
+    exit 1
+    ;;
+esac
