@@ -23,7 +23,7 @@ Run `./bin/gsb map` to orient yourself, `./bin/gsb status` for cross-repo
 state, and `./bin/gsb sync` only when you intend to clone or pull every mapped
 repository. This repo has no application build or unit-test suite. Before
 every push, run the checks CI runs (the pre-push hook does this on branch
-pushes; about ten seconds, instant when the same tree already passed):
+pushes; about half a minute, instant when the same tree already passed):
 
 ```bash
 bash scripts/check-changed.sh          # every CI check, unless only .beads/ changed

@@ -2,5 +2,5 @@
 aeba0f81edd472c9d1a867660f8461fce83af4febf4fced38a64090841a2ad89  .github/workflows/docs-honesty.yml
 a278d9cc76a22ca651e74872a79177a21b5ac47dd8f0b2e71056f3b0fac73e45  .github/workflows/shellcheck.yml
 fb902aa81e51ec62892ad6833110d6740a1c402e663f56d3366990444c54ca4c  .github/workflows/system-graph-sync.yml
-999e676a87da1957e1a56e38f15a279937d53fef83cde351e6b1a22df1a5f0e4  scripts/check-changed.sh
+eab06ad0074d824f15b3411130ebece75c03dbd6384dfbfaf766f19402700768  scripts/check-changed.sh
 4a52e7a7b0dd7372ac210df98ffc87fec67c2c7982aabcb3175923389fbd7b10  scripts/lint-forbidden-words.sh

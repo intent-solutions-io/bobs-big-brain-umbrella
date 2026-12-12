@@ -21,7 +21,7 @@ runtime ops scripts from here (see "Runtime ops scripts" below).
 ## Commands (validation = what CI runs)
 
 There is no build or unit-test suite. CI is five workflows. One command runs their checks, and the
-pre-push hook runs it on every branch push (about ten seconds; instant when the same tree already
+pre-push hook runs it on every branch push (about half a minute; instant when the same tree already
 passed):
 
 ```bash
