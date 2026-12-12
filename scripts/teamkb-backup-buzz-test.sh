@@ -238,6 +238,8 @@ EOF
   TEST_ALLOW_LOCAL_ONLY=''
   TEST_ALERT_CMD=''
   FAKE_ALERT_CMD_RC=0
+  TEST_AGE_BIN="$FAKEBIN/age"
+  TEST_INTENT_OS_LIVENESS_DIR="$LIVENESS_DIR"
 }
 
 run_backup() {
@@ -254,7 +256,7 @@ run_backup() {
     TEAMKB_AGE_RECIPIENT_VPS="$TEST_RECIPIENT_VPS" \
     FAKE_AGE_LOG="$CASE/age.log" \
     SOPS_AGE_KEY_FILE="$CASE/age.key" \
-    AGE_BIN="$FAKEBIN/age" \
+    AGE_BIN="$TEST_AGE_BIN" \
     TEAMKB_R2_REMOTE="$TEST_R2_REMOTE" \
     TEAMKB_VPS_REMOTE="$TEST_VPS_REMOTE" \
     TEAMKB_SYSTEMMAP="$CASE/systemmap.sh" \
@@ -262,7 +264,8 @@ run_backup() {
     TEAMKB_ALERT_CMD="$TEST_ALERT_CMD" \
     FAKE_ALERT_CMD_LOG="$CASE/alert-cmd.log" \
     FAKE_ALERT_CMD_RC="$FAKE_ALERT_CMD_RC" \
-    INTENT_OS_LIVENESS_DIR="$LIVENESS_DIR" \
+    INTENT_OS_LIVENESS_DIR="$TEST_INTENT_OS_LIVENESS_DIR" \
+    TEAMKB_BACKUP_LIVENESS_DIR= \
     FAKE_AF_MODE="$FAKE_AF_MODE" \
     FAKE_AF_LOG="$AF_LOG" \
     FAKE_AGE_MODE="$FAKE_AGE_MODE" \
@@ -455,6 +458,34 @@ else
   pass "customer run never names this company's keys or destinations"
 fi
 assert_not_file "$CASE/ssh.log" 'customer local-only run contacts no other machine'
+
+# A machine that is not ours: age is found on PATH (no ~/bin/age), and the
+# liveness markers stay beside the backup state, not in an Intent OS directory.
+make_case customer-plain-machine
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
+TEST_AGE_BIN='' TEST_INTENT_OS_LIVENESS_DIR=''
+if run_backup >/dev/null; then
+  pass 'customer profile finds age on PATH when ~/bin/age does not exist'
+else
+  fail 'customer profile finds age on PATH when ~/bin/age does not exist'
+fi
+assert_contains ' -r age1customerkey ' "$CASE/age.log" 'customer run used the age found on PATH'
+assert_file "$HOME_DIR/.local/state/teamkb-backup/liveness/teamkb-backup.ok" \
+  'customer liveness markers default beside the backup state'
+assert_not_file "$HOME_DIR/.local/state/intent-os/liveness/teamkb-backup.ok" \
+  'customer run writes nothing into an Intent OS liveness directory'
+
+# A customer brain run by the plugin alone has no compiler trees (brain/raw,
+# brain/audit). Their absence must not fail the restore gate there.
+make_case customer-plugin-only
+rm -rf "$TEAMKB_HOME/brain/raw" "$TEAMKB_HOME/brain/audit"
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
+if run_backup >/dev/null; then
+  pass 'customer brain without compiler trees backs up and restores'
+else
+  fail 'customer brain without compiler trees backs up and restores'
+fi
+assert_file "$LIVENESS_DIR/teamkb-backup.ok" 'customer plugin-only run is restore-verified'
 
 make_case customer-two-keys-offhost
 TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS=age1customersecond TEST_VPS_REMOTE='their-host:/backups'

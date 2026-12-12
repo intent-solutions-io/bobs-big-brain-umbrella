@@ -69,6 +69,9 @@ recipient and no built-in destination**:
 | `SOPS_AGE_KEY_FILE` | The identity file matching a recipient. The per-run restore check decrypts with it, so a wrong key fails the run. |
 | `TEAMKB_VPS_REMOTE` / `TEAMKB_R2_REMOTE` | The operator's own off-host storage (`ssh-alias:dir`, rclone `remote:path`). At least one, unless the next row is set. |
 | `TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1` | Accepts a backup that never leaves the machine. |
+| `TEAMKB_BACKUP_LIVENESS_DIR` | Optional. Where the `.beat` / `.ok` / `.skipped` markers go. Default `~/.local/state/teamkb-backup/liveness`. |
+| `TEAMKB_ANCHOR_VERIFIER` | Optional but recommended. Path to the plugin's `scripts/verify-anchors.mjs` in your plugin checkout; the restore gate then re-verifies the restored anchors against the restored chain. Without it the run logs a NOTE and keeps only the presence check. |
+| `AGE_BIN` | Optional. Default: `age` on `PATH` (this company's hosts keep it at `~/bin/age`, which wins when present). |
 | `TEAMKB_ALERT_CMD` | Optional. Failure alerts go to this command as `<severity> sys-backups <text>` ([042](042-AT-DSGN-alert-command-contract.md)), for example `bin/teamkb-alert-webhook.sh`. Unset: no alert is sent and the log says so; this company's alert floor is never called. |
 
 The run refuses to start, before reading any brain file, when the recipient is missing, when no
@@ -76,10 +79,13 @@ destination is set, or when a recipient is one of this company's two keys. A cus
 encrypted to our keys would let us read the customer's brain, so that is refused outright.
 
 In the default profile, `TEAMKB_ALERT_CMD` also replaces the alert floor when it is set; unset, the
-floor is used as before. Not yet done for the customer profile: the liveness markers default to an
-Intent OS path (`INTENT_OS_LIVENESS_DIR` overrides).
-Proof: `scripts/teamkb-backup-buzz-test.sh` (stand-in tools; it has not been run against real age
-keys and real storage on a machine that is not ours).
+floor is used as before, and the liveness markers stay in the Intent OS liveness directory.
+Proof: `scripts/teamkb-backup-buzz-test.sh` (stand-in tools), plus one real run on 2026-12-12 in a
+fresh `node:22-bookworm` container with nothing from our box mounted: Debian's `age`, a new age key,
+a plugin-only brain (no compiler trees), `TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1` and
+`TEAMKB_ANCHOR_VERIFIER` set. The run passed its restore gate, the anchor re-verify passed, and a
+manual `age -d | zstd -d | tar -x` with the customer's key gave a database with `integrity_check`
+ok. Off-host storage was not exercised there.
 
 ## Acceptance gate (runs every backup)
 

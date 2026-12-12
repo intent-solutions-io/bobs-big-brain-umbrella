@@ -107,11 +107,20 @@ else
   VPS_REMOTE="${TEAMKB_VPS_REMOTE-intentsolutions:teamkb-backups}"
 fi
 AGE_KEY="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
-AGE_BIN="${AGE_BIN:-$HOME/bin/age}"
+# age: AGE_BIN when set, else ~/bin/age where this company's hosts keep it, else age on PATH.
+if [ -z "${AGE_BIN:-}" ]; then
+  if [ -x "$HOME/bin/age" ]; then AGE_BIN="$HOME/bin/age"; else AGE_BIN="$(command -v age 2>/dev/null || echo age)"; fi
+fi
 RETAIN="${TEAMKB_BACKUP_RETAIN:-14}"
 LOGDIR="${TEAMKB_BACKUP_LOGDIR:-$HOME/.local/state/teamkb-backup}"
 AF_CLI="${AF_NOTIFY_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
-LIVENESS_DIR="${INTENT_OS_LIVENESS_DIR:-$HOME/.local/state/intent-os/liveness}"
+# Liveness markers: this company's hosts feed the Intent OS liveness sweep; any
+# other install keeps them beside its own backup state.
+if [ "$PROFILE" = customer ]; then
+  LIVENESS_DIR="${TEAMKB_BACKUP_LIVENESS_DIR:-${INTENT_OS_LIVENESS_DIR:-$HOME/.local/state/teamkb-backup/liveness}}"
+else
+  LIVENESS_DIR="${INTENT_OS_LIVENESS_DIR:-$HOME/.local/state/intent-os/liveness}"
+fi
 LIVENESS_BEAT="$LIVENESS_DIR/teamkb-backup.beat"
 LIVENESS_OK="$LIVENESS_DIR/teamkb-backup.ok"
 LIVENESS_SKIPPED="$LIVENESS_DIR/teamkb-backup.skipped"
@@ -384,9 +393,13 @@ if [ "$ico_tables" != "-" ]; then
   rico_tab="$(sqlite3 "$rdir/dbs/ico-state.db" "SELECT count(*) FROM sqlite_master WHERE type='table';" 2>/dev/null || echo -1)"
   { [ "$rico_ic" = "ok" ] && [ "$rico_tab" = "$ico_tables" ]; } || fail="$fail compile(ic=$rico_ic tab=$rico_tab/$ico_tables)"
 fi
-# Tier-A presence: the corpus and receipts must be in the restored tree.
-{ [ -d "$rdir/brain/raw" ]   && [ "$(find "$rdir/brain/raw" -type f | wc -l)" = "$raw_files" ]; }     || fail="$fail raw_missing"
-{ [ -d "$rdir/brain/audit" ] && [ "$(find "$rdir/brain/audit" -type f | wc -l)" = "$audit_files" ]; } || fail="$fail audit_missing"
+# Tier-A presence: the corpus and receipts must be in the restored tree. On this
+# company's brain they always exist, so their absence is itself a failure. A
+# customer install that runs the plugin without the compiler has neither
+# directory; there they are required exactly when the source had them.
+compile_tree_required() { [ "$PROFILE" != customer ] || [ -d "$TEAMKB_HOME/brain/$1" ]; }
+{ ! compile_tree_required raw || { [ -d "$rdir/brain/raw" ] && [ "$(find "$rdir/brain/raw" -type f | wc -l)" = "$raw_files" ]; }; } || fail="$fail raw_missing"
+{ ! compile_tree_required audit || { [ -d "$rdir/brain/audit" ] && [ "$(find "$rdir/brain/audit" -type f | wc -l)" = "$audit_files" ]; }; } || fail="$fail audit_missing"
 # The canonical spool is Tier A even when it contains only archived receipts.
 # If it exists at snapshot time, require the restored directory and exact file
 # count; silently dropping it would erase pending intake or its handoff proof.
