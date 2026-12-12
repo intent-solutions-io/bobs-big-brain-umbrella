@@ -102,6 +102,9 @@ repo named `intent-brain`, or for the marketplace that used to publish it.
 
 ## 3. Doctrine — the umbrella is the single working surface
 
+(`repos.yml` also lists `code-intel`, `layer: tool`: a test-selection companion that installs and
+works without the brain. It is tracked here, not part of the brain.)
+
 The four repos stay **independent** (each has its own CI, releases, and visibility — collapsing them
 would be wrong; e.g. the plugin ships on its own release cadence, the engines are separate). What makes the umbrella the
 "one place to work from" is an **orchestration layer**, not a monorepo and **not git submodules**

@@ -161,6 +161,7 @@ the compile/review crons + backup anchor-verify + `~/.claude.json` MCP path were
 | `bobs-big-brain-compiler/` | `jeremylongshore/bobs-big-brain-compiler` | personal | public | Compiler · compile engine (renamed 2026-07-19 from `intentional-cognition-os`; npm name + `@ico/*` scope unchanged; bead prefix stays `intentional-cognition-os`) |
 | `bobs-big-brain-registrar/` | `jeremylongshore/bobs-big-brain-registrar` | personal | public | Registrar · govern engine (renamed 2026-07-19 from `qmd-team-intent-kb`; `@qmd-team-intent-kb/*` scope + GHCR image unchanged; bead prefix stays `qmd-team-intent-kb`) |
 | `bobs-big-brain-plugin/` | `jeremylongshore/bobs-big-brain-plugin` | personal | public | public unified plugin (local + team modes) |
+| `code-intel/` | `jeremylongshore/code-intel` | personal | public | test-selection companion (Go, working name); listed in `repos.yml` as `layer: tool`; not part of the brain and not yet wired into these repos |
 | ~~`team-intent-claude-plugins/`~~ | `intent-solutions-io/team-intent-claude-plugins` | company | private | **RETIRED + archived 2026-07-17** — was the private team marketplace (renamed from `claude-plugins` on 2026-06-24); a redirect-only catalog pointing at the public plugin, no private content. "Team" is a runtime mode of the public plugin, not a repo. |
 | `~/.teamkb/` | *(not a repo)* | — | — | the live brain data (one dir; backed up by `~/bin/teamkb-backup.sh`) |
 

@@ -15,7 +15,8 @@
 #   remote      git clone URL
 #   org         github org/owner
 #   visibility  public | private
-#   layer       umbrella | engine | plugin
+#   layer       umbrella | engine | plugin | tool
+#               (tool = an engineering companion that installs and works without the brain)
 #   role        one-line human description
 
 base: ~/000-projects
@@ -52,6 +53,14 @@ repos:
     visibility: public
     layer: plugin
     role: "The PUBLIC unified plugin — local (in-process ~/.teamkb) + team (remote proxy) runtime modes"
+
+  - name: code-intel
+    local_path: code-intel
+    remote: https://github.com/jeremylongshore/code-intel.git
+    org: jeremylongshore
+    visibility: public
+    layer: tool
+    role: "Test selection companion (Go, working name) — runs the tests a change touches, full suite when unsure; not yet wired into the brain repos"
 
 # Live brain data — NOT a git repo, listed so the map is complete. gsb never clones/pulls this.
 data:

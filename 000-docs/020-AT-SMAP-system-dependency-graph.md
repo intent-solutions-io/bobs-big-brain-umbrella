@@ -138,6 +138,7 @@ graph LR
     faithfulness_timer["faithfulness-timer"]
   end
   subgraph coordination[coordination]
+    code_intel["code-intel"]
     repos_yml["repos-yml"]
     cross_session_log["cross-session-log"]
     beads_umbrella["beads-umbrella"]
@@ -197,6 +198,6 @@ graph LR
   brain_search -->|invokes| brain_api_svc
 ```
 
-_49 nodes · 50 edges (44 derived / 6 semantic) · solid = mechanically derived · dotted = hand-curated invariant_
+_50 nodes · 50 edges (44 derived / 6 semantic) · solid = mechanically derived · dotted = hand-curated invariant_
 
 <!-- /AUTOGEN:system-graph -->
