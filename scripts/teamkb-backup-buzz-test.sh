@@ -206,6 +206,12 @@ case "${FAKE_AF_MODE:-delivered}" in
 esac
 EOF
 
+  cat > "$FAKEBIN/alert-cmd.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s|%s|%s\n' "$1" "$2" "$3" >> "${FAKE_ALERT_CMD_LOG:?}"
+exit "${FAKE_ALERT_CMD_RC:-0}"
+EOF
+
   cat > "$FAKEBIN/zstd" <<'EOF'
 #!/usr/bin/env bash
 exit 0
@@ -230,6 +236,8 @@ EOF
   TEST_RECIPIENT=local
   TEST_RECIPIENT_VPS=vps
   TEST_ALLOW_LOCAL_ONLY=''
+  TEST_ALERT_CMD=''
+  FAKE_ALERT_CMD_RC=0
 }
 
 run_backup() {
@@ -251,6 +259,9 @@ run_backup() {
     TEAMKB_VPS_REMOTE="$TEST_VPS_REMOTE" \
     TEAMKB_SYSTEMMAP="$CASE/systemmap.sh" \
     AF_NOTIFY_ALERT_FLOOR="$FAKEBIN/alert-floor.sh" \
+    TEAMKB_ALERT_CMD="$TEST_ALERT_CMD" \
+    FAKE_ALERT_CMD_LOG="$CASE/alert-cmd.log" \
+    FAKE_ALERT_CMD_RC="$FAKE_ALERT_CMD_RC" \
     INTENT_OS_LIVENESS_DIR="$LIVENESS_DIR" \
     FAKE_AF_MODE="$FAKE_AF_MODE" \
     FAKE_AF_LOG="$AF_LOG" \
@@ -464,6 +475,43 @@ else
   fail 'default profile still accepts the company recipients'
 fi
 assert_contains 'encrypted (2 recipient(s))' "$LOG_DIR/backup.log" 'default profile still encrypts to two recipients'
+
+# ── alerts through TEAMKB_ALERT_CMD (000-docs/042) ──
+make_case customer-alert-command
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_VPS_REMOTE='their-host:/backups'
+FAKE_RSYNC_MODE=fail TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh"
+run_backup >/dev/null || fail 'customer off-host failure keeps a verified local backup'
+assert_contains 'high|sys-backups|TeamKB backup local restore passed but VPS off-host push failed: their-host:/backups' \
+  "$CASE/alert-cmd.log" 'customer off-host failure goes to the alert command'
+assert_not_file "$AF_LOG" "customer run never calls this company's alert floor"
+
+make_case customer-refused-alert-command
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh"
+run_backup >/dev/null 2>&1 && fail 'customer run with no destination is refused'
+assert_contains 'high|sys-backups|TeamKB full-brain backup failed: customer profile: set TEAMKB_R2_REMOTE' \
+  "$CASE/alert-cmd.log" 'a refused customer run alerts through the command'
+
+make_case customer-no-alert-command
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_VPS_REMOTE='their-host:/backups'
+FAKE_RSYNC_MODE=fail
+run_backup >/dev/null || fail 'customer run without an alert command still completes'
+assert_contains 'no alert sent (set TEAMKB_ALERT_CMD' "$LOG_DIR/backup.log" 'customer run without a command logs that no alert was sent'
+assert_not_file "$AF_LOG" "customer run without a command does not fall back to this company's floor"
+
+make_case default-profile-alert-command
+DB="$TEAMKB_HOME/missing.db" TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh"
+run_backup >/dev/null && fail 'missing DB fails closed with an alert command'
+assert_contains 'high|sys-backups|TeamKB full-brain backup failed' "$CASE/alert-cmd.log" 'a configured command replaces the floor in the company profile'
+assert_not_file "$AF_LOG" 'the floor is not also called'
+
+make_case alert-command-refuses
+DB="$TEAMKB_HOME/missing.db" TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh" FAKE_ALERT_CMD_RC=1
+if run_backup >/dev/null; then
+  fail 'a refused alert does not turn a failure into success'
+else
+  pass 'a refused alert does not turn a failure into success'
+fi
+assert_contains 'the alert command did not accept the sys-backups alert (rc=1)' "$LOG_DIR/backup.log" 'a refused alert is logged'
 
 printf 'Focused checks: %d passed, %d failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

@@ -144,8 +144,25 @@ write_marker() {
   : > "$path" 2>/dev/null
 }
 
+# Where alerts go:
+#   TEAMKB_ALERT_CMD set   that command, as `<severity> sys-backups <text>`; exit 0
+#                          means accepted (contract: 000-docs/042). Any install.
+#   unset, company profile this company's governed alert floor (AF_CLI), as before.
+#   unset, customer        no alert is sent; the log says so. A customer install
+#                          never calls this company's floor.
 dispatch_alert() {
   local raw="$1" fallback="$2" severity="${3:-high}" output rc=0
+  if [ -n "${TEAMKB_ALERT_CMD:-}" ]; then
+    output="$("$TEAMKB_ALERT_CMD" "$severity" sys-backups "$raw" 2>&1)" || rc=$?
+    printf '%s\n' "$output" >>"$LOG" 2>/dev/null || true
+    [ "$rc" -eq 0 ] && return 0
+    log "WARN: the alert command did not accept the sys-backups alert (rc=$rc)"
+    return 1
+  fi
+  if [ "$PROFILE" = customer ]; then
+    log "WARN: no alert sent (set TEAMKB_ALERT_CMD to receive backup alerts)"
+    return 1
+  fi
   if [ ! -f "$AF_CLI" ]; then
     log "WARN: governed alert floor missing at $AF_CLI"
     return 1
