@@ -143,6 +143,7 @@ done
 printf 'import os\nopen(%s, "a").write("".join(k + "\\n" for k in os.environ if k in %s.split("|")))\n' \
   "'$seen'" "'$binding'" >"$fixture/scripts/render-system-graph.py"
 cp "$fixture/scripts/render-system-graph.py" "$fixture/scripts/test-gather-signals.py"
+cp "$fixture/scripts/render-system-graph.py" "$fixture/scripts/test-gsb-bundle.py"
 printf '#!/usr/bin/env bats\n@test "stand-in" {\n  true\n}\n' >"$fixture/scripts/test-compile-deploy.bats"
 (
   cd "$fixture"

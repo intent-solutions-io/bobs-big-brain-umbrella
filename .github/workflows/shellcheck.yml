@@ -50,6 +50,9 @@ jobs:
       - name: Prove compiler deployment ownership and rollback
         run: bash scripts/test-teamkb-compile-lock.sh
 
+      - name: Prove the plugin bundle staleness report
+        run: python3 scripts/test-gsb-bundle.py
+
       - name: Prove the pre-push check rules
         run: bash scripts/test-check-changed.sh
 
