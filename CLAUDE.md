@@ -43,6 +43,8 @@ python3 scripts/render-system-graph.py --check       # system-graph-sync: system
 python3 scripts/render-system-graph.py --check-local # box-only extra: systemd units/cron really exist (not in CI)
 bash scripts/test-teamkb-compile-lock.sh             # shellcheck workflow: compile-deploy ownership/rollback
 bash scripts/test-check-changed.sh                   # shellcheck workflow: the pre-push check's own rules
+python3 scripts/test-gsb-bundle.py                   # shellcheck workflow: the bundle staleness report
+./bin/gsb bundle                                     # is the plugin's committed bundle behind the registrar code it packs?
 shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints every tracked shebang file
 ```
 
@@ -134,7 +136,10 @@ This umbrella is the **single working surface** for the whole stack — the one 
   one owning store (the #327/#328 duplicate was cross-store routing, not a missing map).
 - **[`bin/gsb`](bin/gsb)** — cross-repo helper over [`repos.yml`](repos.yml): `gsb map` (topology +
   per-repo branch/dirty), `gsb status` (branch + dirty + ahead/behind across all), `gsb sync` (clone
-  any missing sub-repo to its canonical path, `pull --rebase` the rest). Manifest + helper, **not**
+  any missing sub-repo to its canonical path, `pull --rebase` the rest). `gsb bundle` lists registrar
+  commits that touch code the plugin bundles but are newer than the commit recorded in the plugin's
+  `gsb.lock.json` (`--check` exits 1 when there are any; `--fetch` refreshes the registrar first).
+  A registrar change reaches live `brain_search` only after that bundle is rebuilt and committed. Manifest + helper, **not**
   git submodules — the 4 repos stay independent (own CI / releases / visibility).
 - **[`changelogs/`](changelogs/)** — an **auto-generated, pull-based mirror** of every sub-repo's
   `CHANGELOG.md` plus a rollup index (`changelogs/README.md`: table + latest-version-per-repo).
