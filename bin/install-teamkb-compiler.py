@@ -14,6 +14,14 @@ import uuid
 
 
 FILES = ("nightly-entry.py", "runtime-proof.py", "c8-mcp.py", "teamkb-compile-daily.sh", "eval-distiller-output.mjs", "notify-routing.sh")
+# Helpers a reviewed revision may carry beyond the six. Each one present in the
+# revision is copied and hash-pinned like the six. One that the compile script
+# names but the revision lacks refuses the install. Keep in step with
+# OPTIONAL in bin/teamkb-compile-daily.sh, which verifies installed bundles.
+#   review-metrics.py             review-step metrics
+#   default-capture-gate.sh       bundled conservative capture gate, used when
+#   default-capture-preflight.sh  the operator names no gate of their own
+OPTIONAL_HELPERS = ("review-metrics.py", "default-capture-gate.sh", "default-capture-preflight.sh")
 
 
 def install(source, destination, revision):
@@ -31,14 +39,15 @@ def install(source, destination, revision):
     releases.mkdir(exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".install-", dir=releases))
     try:
-        # Legacy reviewed revisions retain their exact six-file manifest. New
-        # revisions carry the helper as an additional hash-verified dependency.
+        # Legacy reviewed revisions retain their exact six-file manifest. Newer
+        # revisions carry optional helpers as additional hash-verified files.
         files = list(FILES)
-        helper = "review-metrics.py"
-        if git("ls-tree", "--name-only", resolved, "--", f"scripts/distiller/{helper}").strip():
-            files.append(helper)
-        elif helper.encode() in git("show", f"{resolved}:scripts/distiller/teamkb-compile-daily.sh"):
-            raise ValueError("compiler declares a missing review metrics helper")
+        compile_script = git("show", f"{resolved}:scripts/distiller/teamkb-compile-daily.sh")
+        for helper in OPTIONAL_HELPERS:
+            if git("ls-tree", "--name-only", resolved, "--", f"scripts/distiller/{helper}").strip():
+                files.append(helper)
+            elif helper.encode() in compile_script:
+                raise ValueError(f"compiler declares a missing helper: {helper}")
         hashes = {}
         for name in files:
             data = git("show", f"{resolved}:scripts/distiller/{name}")
