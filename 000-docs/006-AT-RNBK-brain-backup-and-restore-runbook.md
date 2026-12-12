@@ -69,14 +69,15 @@ recipient and no built-in destination**:
 | `SOPS_AGE_KEY_FILE` | The identity file matching a recipient. The per-run restore check decrypts with it, so a wrong key fails the run. |
 | `TEAMKB_VPS_REMOTE` / `TEAMKB_R2_REMOTE` | The operator's own off-host storage (`ssh-alias:dir`, rclone `remote:path`). At least one, unless the next row is set. |
 | `TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1` | Accepts a backup that never leaves the machine. |
+| `TEAMKB_ALERT_CMD` | Optional. Failure alerts go to this command as `<severity> sys-backups <text>` ([042](042-AT-DSGN-alert-command-contract.md)), for example `bin/teamkb-alert-webhook.sh`. Unset: no alert is sent and the log says so; this company's alert floor is never called. |
 
 The run refuses to start, before reading any brain file, when the recipient is missing, when no
 destination is set, or when a recipient is one of this company's two keys. A customer backup
 encrypted to our keys would let us read the customer's brain, so that is refused outright.
 
-Not yet done for the customer profile: failure alerts still go only through this company's alert
-floor (absent elsewhere, so a failure is logged and the success marker is withheld, but nobody is
-paged), and the liveness markers default to an Intent OS path (`INTENT_OS_LIVENESS_DIR` overrides).
+In the default profile, `TEAMKB_ALERT_CMD` also replaces the alert floor when it is set; unset, the
+floor is used as before. Not yet done for the customer profile: the liveness markers default to an
+Intent OS path (`INTENT_OS_LIVENESS_DIR` overrides).
 Proof: `scripts/teamkb-backup-buzz-test.sh` (stand-in tools; it has not been run against real age
 keys and real storage on a machine that is not ours).
 

@@ -54,5 +54,7 @@ real floor: `status=below_threshold`, exit 0, nothing delivered.
 
 ## Not done yet
 
-Moving the callers: the compiler's nightly (`notify_estate`), `teamkb-backup.sh`,
-and the box-only ops scripts as they move into the registrar.
+Moved: `teamkb-backup.sh` (topic `sys-backups`; a set command replaces the
+floor in either profile, and a customer install without one sends nothing). Still
+to move: the compiler's nightly (`notify_estate`) and the box-only ops scripts as
+they move into the registrar.
