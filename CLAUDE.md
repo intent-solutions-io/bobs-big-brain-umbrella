@@ -20,8 +20,20 @@ runtime ops scripts from here (see "Runtime ops scripts" below).
 
 ## Commands (validation = what CI runs)
 
-There is no build or unit-test suite. CI is five workflows; run the matching command locally before
-pushing:
+There is no build or unit-test suite. CI is five workflows. One command runs their checks, and the
+pre-push hook runs it on every branch push (about half a minute; instant when the same tree already
+passed):
+
+```bash
+bash scripts/check-changed.sh          # before every push: every CI check below, unless only .beads/ changed
+bash scripts/check-changed.sh --print  # show what it would run and why; runs nothing
+```
+
+In the engine repos the same command is `pnpm check:changed` (registrar, compiler, plugin): it runs
+the tests a change touches, or every test when it cannot tell. Run it before every push there too.
+The plugin needs `git config core.hooksPath .githooks` once per clone for its hook.
+
+The individual checks:
 
 ```bash
 bash scripts/lint-forbidden-words.sh README.md       # docs-honesty: forbidden claim-words (any brand-surface .md)
@@ -30,6 +42,7 @@ bash scripts/test-lint-forbidden-words.sh            # docs-honesty: the lint's 
 python3 scripts/render-system-graph.py --check       # system-graph-sync: system-graph.yml ↔ 020-AT-SMAP
 python3 scripts/render-system-graph.py --check-local # box-only extra: systemd units/cron really exist (not in CI)
 bash scripts/test-teamkb-compile-lock.sh             # shellcheck workflow: compile-deploy ownership/rollback
+bash scripts/test-check-changed.sh                   # shellcheck workflow: the pre-push check's own rules
 shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints every tracked shebang file
 ```
 
@@ -37,7 +50,7 @@ shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints
   `scripts/audit-harness` remains the upstream shell wrapper; Node-only commands and
   Node timeout supervision do not become shell-wrapper capabilities. Upstream migration
   documents and the separately included SemVer contract retain their upstream scope.
-- **`.harness-hash` pins every workflow file and `scripts/lint-forbidden-words.sh`.** Editing any of
+- **`.harness-hash` pins every workflow file, `scripts/lint-forbidden-words.sh` and `scripts/check-changed.sh`.** Editing any of
   them fails `audit-harness verify` until you re-pin with `./scripts/audit-harness init` after review.
 - After editing `system-graph.yml`, regenerate the doc block with
   `python3 scripts/render-system-graph.py --write` (never hand-edit the rendered block).

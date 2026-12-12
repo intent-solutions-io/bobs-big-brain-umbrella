@@ -21,8 +21,17 @@ from each repository's `CHANGELOG.md` and must not be edited by hand.
 
 Run `./bin/gsb map` to orient yourself, `./bin/gsb status` for cross-repo
 state, and `./bin/gsb sync` only when you intend to clone or pull every mapped
-repository. This repo has no application build or unit-test suite. Validate
-brand-surface changes with:
+repository. This repo has no application build or unit-test suite. Before
+every push, run the checks CI runs (the pre-push hook does this on branch
+pushes; about half a minute, instant when the same tree already passed):
+
+```bash
+bash scripts/check-changed.sh          # every CI check, unless only .beads/ changed
+bash scripts/check-changed.sh --print  # show what it would run and why; runs nothing
+```
+
+In the registrar, compiler and plugin repositories the same command is
+`pnpm check:changed`. Validate brand-surface changes with:
 
 ```bash
 bash scripts/lint-forbidden-words.sh <changed-file.md>   # e.g. README.md

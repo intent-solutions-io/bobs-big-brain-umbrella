@@ -50,6 +50,9 @@ jobs:
       - name: Prove compiler deployment ownership and rollback
         run: bash scripts/test-teamkb-compile-lock.sh
 
+      - name: Prove the pre-push check rules
+        run: bash scripts/test-check-changed.sh
+
       - name: Prove deployment branches and installed wrapper delegation
         run: |
           shellcheck scripts/test-compile-deploy.bats
