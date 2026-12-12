@@ -52,6 +52,15 @@
 #   - the VPS host age key  /etc/intentsolutions/age.key  (recipient age1csyjr…).
 # Plaintext is never written to durable disk; decrypt happens only on /dev/shm.
 #
+# Install profile (TEAMKB_BACKUP_PROFILE): the recipients and destinations named
+#   above are this company's and apply only to the default "intent-solutions"
+#   profile. "customer" has no built-in recipient or destination and refuses to
+#   start without the operator's own: TEAMKB_AGE_RECIPIENT (required),
+#   TEAMKB_AGE_RECIPIENT_VPS (optional second), and TEAMKB_R2_REMOTE or
+#   TEAMKB_VPS_REMOTE (or TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1). It also refuses this
+#   company's two recipients. Runbook: 000-docs/006-AT-RNBK, "On an install that
+#   is not ours".
+#
 # Concurrency (bead compile-then-govern-e06.12 / risk 010-AT-RISK R13 / umbrella #27):
 #   All brain writes (this backup + brain_govern, including govern invoked by the
 #   nightly or on-push compiler) serialize on one exclusive flock at
@@ -72,14 +81,33 @@ TEAMKB_HOME="${TEAMKB_HOME:-$HOME/.teamkb}"
 DB="${TEAMKB_DB:-$TEAMKB_HOME/teamkb.db}"
 ICO_DB="${TEAMKB_ICO_DB:-$TEAMKB_HOME/brain/.ico/state.db}"
 BACKUP_DIR="${TEAMKB_BACKUP_DIR:-$TEAMKB_HOME/backups}"
-# Dev-box SOPS recipient (key: ~/.config/sops/age/keys.txt) + VPS host recipient.
-AGE_RECIP_LOCAL="${TEAMKB_AGE_RECIPIENT:-age1me3vkelljqe2u4zcagja9ru5fdpfpw72xmch39fwle2cr0yfr4cs8vr5d8}"
-AGE_RECIP_VPS="${TEAMKB_AGE_RECIPIENT_VPS:-age1csyjrdez6fhe97zsu3zden8j7x7xes6zm3yzce5fzz524wmqav4sc0vgz3}"
+# Whose install this is (TEAMKB_BACKUP_PROFILE):
+#   intent-solutions (default)  this company's own box: its two recipients and
+#                               its two off-host destinations are the defaults.
+#   customer                    any other install: NO built-in recipient and NO
+#                               built-in destination. The run refuses to start
+#                               unless the operator supplies their own (checked
+#                               below, after logging and the failure trap exist).
+# A customer backup encrypted to this company's keys would let this company
+# read the customer's brain, so the customer profile also refuses those keys.
+PROFILE="${TEAMKB_BACKUP_PROFILE:-intent-solutions}"
+IS_AGE_RECIP_LOCAL='age1me3vkelljqe2u4zcagja9ru5fdpfpw72xmch39fwle2cr0yfr4cs8vr5d8' # dev-box SOPS key
+IS_AGE_RECIP_VPS='age1csyjrdez6fhe97zsu3zden8j7x7xes6zm3yzce5fzz524wmqav4sc0vgz3'   # VPS host key
+if [ "$PROFILE" = customer ]; then
+  AGE_RECIP_LOCAL="${TEAMKB_AGE_RECIPIENT:-}"
+  AGE_RECIP_VPS="${TEAMKB_AGE_RECIPIENT_VPS:-}" # optional second recipient (a second machine that may restore)
+  R2_REMOTE="${TEAMKB_R2_REMOTE:-}"             # rclone remote:path; empty = skip
+  VPS_REMOTE="${TEAMKB_VPS_REMOTE:-}"           # ssh-alias:dir; empty = skip
+else
+  # Dev-box SOPS recipient (key: ~/.config/sops/age/keys.txt) + VPS host recipient.
+  AGE_RECIP_LOCAL="${TEAMKB_AGE_RECIPIENT:-$IS_AGE_RECIP_LOCAL}"
+  AGE_RECIP_VPS="${TEAMKB_AGE_RECIPIENT_VPS:-$IS_AGE_RECIP_VPS}"
+  R2_REMOTE="${TEAMKB_R2_REMOTE-r2-teamkb:teamkb-backups}" # 2nd off-host target (Cloudflare R2); empty = skip
+  # Off-host over the tailnet to the VPS (which holds a decrypting key). ssh-alias:dir; empty disables.
+  VPS_REMOTE="${TEAMKB_VPS_REMOTE-intentsolutions:teamkb-backups}"
+fi
 AGE_KEY="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
 AGE_BIN="${AGE_BIN:-$HOME/bin/age}"
-R2_REMOTE="${TEAMKB_R2_REMOTE-r2-teamkb:teamkb-backups}"   # 2nd off-host target (Cloudflare R2); empty = skip
-# Off-host over the tailnet to the VPS (which holds a decrypting key). ssh-alias:dir; empty disables.
-VPS_REMOTE="${TEAMKB_VPS_REMOTE-intentsolutions:teamkb-backups}"
 RETAIN="${TEAMKB_BACKUP_RETAIN:-14}"
 LOGDIR="${TEAMKB_BACKUP_LOGDIR:-$HOME/.local/state/teamkb-backup}"
 AF_CLI="${AF_NOTIFY_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
@@ -167,6 +195,34 @@ _backup_on_exit() {
   exit "$rc"
 }
 trap _backup_on_exit EXIT
+
+# ── whose install is this? refuse a customer run that would use our keys or go nowhere ──
+# Checked before the lock and before any file is read, so a misconfigured
+# install fails in milliseconds with one clear line.
+refuse() {
+  FAILURE_REASON="$1"
+  log "FATAL: $1"
+  exit 1
+}
+case "$PROFILE" in
+  intent-solutions) ;;
+  customer)
+    [ -n "$AGE_RECIP_LOCAL" ] ||
+      refuse "customer profile: set TEAMKB_AGE_RECIPIENT to your own age recipient (there is no built-in one)"
+    for recipient in "$AGE_RECIP_LOCAL" "$AGE_RECIP_VPS"; do
+      if [ "$recipient" = "$IS_AGE_RECIP_LOCAL" ] || [ "$recipient" = "$IS_AGE_RECIP_VPS" ]; then
+        refuse "customer profile: a recipient belongs to Intent Solutions; a customer backup is encrypted only to the customer's own keys"
+      fi
+    done
+    if [ -z "$R2_REMOTE" ] && [ -z "$VPS_REMOTE" ] && [ "${TEAMKB_BACKUP_ALLOW_LOCAL_ONLY:-0}" != 1 ]; then
+      refuse "customer profile: set TEAMKB_R2_REMOTE or TEAMKB_VPS_REMOTE to your own off-host storage, or TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1 to accept a backup that never leaves this machine"
+    fi
+    ;;
+  *) refuse "TEAMKB_BACKUP_PROFILE must be 'intent-solutions' or 'customer', not '$PROFILE'" ;;
+esac
+# Every configured recipient, as age arguments. The second one is optional in the customer profile.
+AGE_RECIPIENT_ARGS=(-r "$AGE_RECIP_LOCAL")
+[ -z "$AGE_RECIP_VPS" ] || AGE_RECIPIENT_ARGS+=(-r "$AGE_RECIP_VPS")
 
 # ── ~/.teamkb single-writer lock (e06.12 / R13 / #27) ─────────────────────────
 # Acquire an EXCLUSIVE flock BEFORE any DB/file mutation, hold it for the whole
@@ -290,11 +346,11 @@ tar --zstd -cf "$arc" \
   -C "$stage" MANIFEST.txt dbs "${present[@]}"
 log "archived: dbs + [${present[*]}] -> $(du -h "$arc" | cut -f1)"
 
-# 5. encrypt to both recipients, then shred the plaintext archive + staged DBs
-"$AGE_BIN" -r "$AGE_RECIP_LOCAL" -r "$AGE_RECIP_VPS" -o "$enc" "$arc"
+# 5. encrypt to every configured recipient, then shred the plaintext archive + staged DBs
+"$AGE_BIN" "${AGE_RECIPIENT_ARGS[@]}" -o "$enc" "$arc"
 shred -u "$arc" 2>/dev/null || rm -f "$arc"
 rm -rf "$stage/dbs"
-log "encrypted (2 recipients) -> $enc ($(du -h "$enc" | cut -f1))"
+log "encrypted ($((${#AGE_RECIPIENT_ARGS[@]} / 2)) recipient(s)) -> $enc ($(du -h "$enc" | cut -f1))"
 
 # 6. restore round-trip on tmpfs: decrypt + extract + verify BOTH DBs + Tier-A presence
 rdir="$shm/restore"

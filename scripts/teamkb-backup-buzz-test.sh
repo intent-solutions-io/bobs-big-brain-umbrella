@@ -97,6 +97,7 @@ EOF
   cat > "$FAKEBIN/age" <<'EOF'
 #!/usr/bin/env bash
 set -u
+printf 'age %s\n' "$*" >> "${FAKE_AGE_LOG:-/dev/null}"
 if [[ "${FAKE_AGE_MODE:-ok}" == fail && "$*" == *' -d '* ]]; then
   exit 7
 fi
@@ -224,6 +225,11 @@ EOF
   FAKE_TAR_MODE=ok
   FAKE_SSH_MODE=ok
   TEST_VPS_REMOTE=''
+  TEST_R2_REMOTE=''
+  TEST_PROFILE=''
+  TEST_RECIPIENT=local
+  TEST_RECIPIENT_VPS=vps
+  TEST_ALLOW_LOCAL_ONLY=''
 }
 
 run_backup() {
@@ -234,11 +240,14 @@ run_backup() {
     TEAMKB_ICO_DB="$ICO_DB" \
     TEAMKB_BACKUP_DIR="$BACKUP_DIR" \
     TEAMKB_BACKUP_LOGDIR="$LOG_DIR" \
-    TEAMKB_AGE_RECIPIENT=local \
-    TEAMKB_AGE_RECIPIENT_VPS=vps \
+    TEAMKB_BACKUP_PROFILE="$TEST_PROFILE" \
+    TEAMKB_BACKUP_ALLOW_LOCAL_ONLY="$TEST_ALLOW_LOCAL_ONLY" \
+    TEAMKB_AGE_RECIPIENT="$TEST_RECIPIENT" \
+    TEAMKB_AGE_RECIPIENT_VPS="$TEST_RECIPIENT_VPS" \
+    FAKE_AGE_LOG="$CASE/age.log" \
     SOPS_AGE_KEY_FILE="$CASE/age.key" \
     AGE_BIN="$FAKEBIN/age" \
-    TEAMKB_R2_REMOTE='' \
+    TEAMKB_R2_REMOTE="$TEST_R2_REMOTE" \
     TEAMKB_VPS_REMOTE="$TEST_VPS_REMOTE" \
     TEAMKB_SYSTEMMAP="$CASE/systemmap.sh" \
     AF_NOTIFY_ALERT_FLOOR="$FAKEBIN/alert-floor.sh" \
@@ -373,6 +382,88 @@ fi
 assert_file "$LIVENESS_DIR/teamkb-backup.ok" 'off-host failure does not erase local restore success'
 assert_contains 'off-host push failed' "$AF_LOG" 'off-host failure is alerted through governed dispatch'
 assert_contains 'topic=sys-backups' "$AF_LOG" 'off-host alert stays on sys-backups'
+
+# ── customer profile: no built-in keys or destinations, and never this company's keys ──
+IS_LOCAL='age1me3vkelljqe2u4zcagja9ru5fdpfpw72xmch39fwle2cr0yfr4cs8vr5d8'
+IS_VPS='age1csyjrdez6fhe97zsu3zden8j7x7xes6zm3yzce5fzz524wmqav4sc0vgz3'
+
+refused_customer_case() { # <case name> <log needle> <label>
+  if run_backup >/dev/null 2>&1; then
+    fail "$3"
+  else
+    pass "$3"
+  fi
+  assert_contains "$2" "$LOG_DIR/backup.log" "$3: the reason is logged"
+  if compgen -G "$BACKUP_DIR/teamkb-full-*" >/dev/null; then
+    fail "$3: no archive is written"
+  else
+    pass "$3: no archive is written"
+  fi
+  assert_not_file "$CASE/age.log" "$3: nothing is encrypted"
+  assert_not_file "$LIVENESS_DIR/teamkb-backup.ok" "$3: no success marker"
+}
+
+make_case customer-no-recipient
+TEST_PROFILE=customer TEST_RECIPIENT='' TEST_RECIPIENT_VPS='' TEST_VPS_REMOTE='their-host:/backups'
+refused_customer_case customer-no-recipient 'set TEAMKB_AGE_RECIPIENT to your own age recipient' \
+  'customer profile without a recipient is refused'
+
+make_case customer-our-first-key
+TEST_PROFILE=customer TEST_RECIPIENT="$IS_LOCAL" TEST_RECIPIENT_VPS='' TEST_VPS_REMOTE='their-host:/backups'
+refused_customer_case customer-our-first-key 'a recipient belongs to Intent Solutions' \
+  "customer profile refuses this company's dev-box key"
+
+make_case customer-our-second-key
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS="$IS_VPS" TEST_VPS_REMOTE='their-host:/backups'
+refused_customer_case customer-our-second-key 'a recipient belongs to Intent Solutions' \
+  "customer profile refuses this company's host key as a second recipient"
+
+make_case customer-nowhere
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS=''
+refused_customer_case customer-nowhere 'set TEAMKB_R2_REMOTE or TEAMKB_VPS_REMOTE to your own off-host storage' \
+  'customer profile with no off-host destination is refused'
+
+make_case unknown-profile
+TEST_PROFILE=somebody-else
+refused_customer_case unknown-profile "TEAMKB_BACKUP_PROFILE must be 'intent-solutions' or 'customer'" \
+  'an unknown profile is refused'
+
+make_case customer-local-only
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
+if run_backup >/dev/null; then
+  pass 'customer profile runs local-only when the operator accepts it'
+else
+  fail 'customer profile runs local-only when the operator accepts it'
+fi
+assert_file "$LIVENESS_DIR/teamkb-backup.ok" 'customer local-only run is restore-verified'
+assert_contains 'encrypted (1 recipient(s))' "$LOG_DIR/backup.log" 'customer run encrypts to exactly one recipient'
+assert_contains ' -r age1customerkey ' "$CASE/age.log" "customer run encrypts to the customer's key"
+if grep -Fq -e "$IS_LOCAL" -e "$IS_VPS" "$CASE/age.log" || grep -Fq -e 'intentsolutions:' -e 'r2-teamkb:' "$LOG_DIR/backup.log"; then
+  fail "customer run never names this company's keys or destinations"
+else
+  pass "customer run never names this company's keys or destinations"
+fi
+assert_not_file "$CASE/ssh.log" 'customer local-only run contacts no other machine'
+
+make_case customer-two-keys-offhost
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS=age1customersecond TEST_VPS_REMOTE='their-host:/backups'
+if run_backup >/dev/null; then
+  pass 'customer profile with its own keys and destination completes'
+else
+  fail 'customer profile with its own keys and destination completes'
+fi
+assert_contains 'encrypted (2 recipient(s))' "$LOG_DIR/backup.log" 'customer run with two keys encrypts to both'
+assert_contains 'their-host' "$CASE/ssh.log" "customer run pushes to the customer's own host"
+
+# The default profile is unchanged: both company recipients, as before.
+make_case default-profile-recipients
+TEST_RECIPIENT="$IS_LOCAL" TEST_RECIPIENT_VPS="$IS_VPS"
+if run_backup >/dev/null; then
+  pass 'default profile still accepts the company recipients'
+else
+  fail 'default profile still accepts the company recipients'
+fi
+assert_contains 'encrypted (2 recipient(s))' "$LOG_DIR/backup.log" 'default profile still encrypts to two recipients'
 
 printf 'Focused checks: %d passed, %d failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

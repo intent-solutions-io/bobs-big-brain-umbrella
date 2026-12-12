@@ -62,6 +62,7 @@ CHECKS=(
   'shellcheck on the deploy bats file|shellcheck scripts/test-compile-deploy.bats'
   'deploy branches and wrapper delegation|run_bats scripts/test-compile-deploy.bats'
   'plugin bundle staleness report|python3 scripts/test-gsb-bundle.py'
+  'backup restore gate, alerts and install profiles|bash scripts/teamkb-backup-buzz-test.sh'
   'check-changed rules|bash scripts/test-check-changed.sh'
 )
 
