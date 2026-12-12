@@ -62,6 +62,9 @@ This is the frontier principle: *Claude does the judgment; deterministic code bu
   `teamkb-review-agent` admin token, minted + scrypt-hashed like every other team token — see
   *Provisioning* below). If the token is absent, the wrapper skips this phase; run standalone only
   when the env is set.
+- **`TEAMKB_PLUGIN_RUNTIME`** — absolute path to the plugin's `plugin-runtime/governed-brain.cjs`;
+  `review-mcp-config.json` starts the brain server from it.
+- **`TEAMKB_TENANT_ID`** — the tenant the review acts on. Set it explicitly; there is no default.
 
 ### Authentication
 
@@ -190,7 +193,8 @@ decision or create new approval authority:
 2. Store the **plaintext** token value in `~/.teamkb/.review-agent-token` (mode `600`). The wrapper
    reads it into `TEAMKB_REVIEW_AGENT_TOKEN`.
 3. **Basic wiring/connectivity check:** with the provisioned `TEAMKB_API_URL`
-   and `TEAMKB_REVIEW_AGENT_TOKEN` already set without printing their values,
+   and `TEAMKB_REVIEW_AGENT_TOKEN` already set without printing their values, and
+   `TEAMKB_PLUGIN_RUNTIME` and `TEAMKB_TENANT_ID` set,
    run the requested dry-run with the reviewed MCP configuration. `brain_status`
    should report team mode, a locally configured nonempty-token flag and service health. Its health request
    is authentication-free: this does **not** validate the token, dedicated actor

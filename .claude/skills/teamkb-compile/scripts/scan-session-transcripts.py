@@ -25,13 +25,16 @@ Usage:
 """
 
 import argparse
+import os
 import json
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-PROJECTS_DIR = Path.home() / ".claude" / "projects"
+# Claude Code's session store. TEAMKB_TRANSCRIPT_ROOT points elsewhere (another
+# user's store, a copy, or an agent app that writes the same JSONL layout).
+PROJECTS_DIR = Path(os.environ.get("TEAMKB_TRANSCRIPT_ROOT") or Path.home() / ".claude" / "projects")
 
 # Transcript directories never read by the compile. Sessions in these projects
 # handle applicant records, agreements and correspondence under the project's
@@ -69,14 +72,28 @@ def parse_date(s: str) -> datetime:
     return datetime.strptime(s, "%Y-%m-%d")
 
 
+def encoded_path(path: str) -> str:
+    """Claude Code's directory name for a path: '/' and '.' become '-'."""
+    return path.replace("/", "-").replace(".", "-").lstrip("-")
+
+
+def name_prefixes() -> tuple[str, ...]:
+    """Prefixes stripped from a session directory name: the projects root, then home."""
+    home = str(Path.home())
+    root = os.environ.get("TEAMKB_COMPILE_PROJECTS_ROOT") or os.path.join(home, "000-projects")
+    # normpath: '/home/ada/work/' and '/home/ada/work' must give the same prefix.
+    return (encoded_path(os.path.normpath(root)) + "-", encoded_path(os.path.normpath(home)) + "-")
+
+
 def project_name_from_dir(dirname: str) -> str:
     """Convert directory name to readable project name.
 
-    e.g. '-home-jeremy-000-projects-governed-second-brain' -> 'governed-second-brain'
-         '-home-jeremy' -> 'home'
+    With HOME=/home/ada and the default projects root ~/000-projects:
+    e.g. '-home-ada-000-projects-governed-second-brain' -> 'governed-second-brain'
+         '-home-ada' -> 'home-ada' (the home directory itself keeps its name)
     """
     name = dirname.lstrip("-")
-    for prefix in ("home-jeremy-000-projects-", "home-jeremy-"):
+    for prefix in name_prefixes():
         if name.startswith(prefix):
             name = name[len(prefix):]
             break
