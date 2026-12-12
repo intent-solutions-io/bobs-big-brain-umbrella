@@ -43,9 +43,9 @@ def commit(repo: Path, rel: str, message: str) -> str:
     return git(repo, "rev-parse", "HEAD")
 
 
-def gsb(base: Path, *args: str) -> subprocess.CompletedProcess:
+def gsb(base: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(base / "bobs-big-brain-umbrella/bin/gsb"), "bundle", *args],
-                          capture_output=True, text=True, env=ENV)
+                          capture_output=True, text=True, env=env or ENV)
 
 
 def main() -> int:
@@ -94,6 +94,43 @@ def main() -> int:
                and "change a transitively bundled package" in run.stdout, run.stdout + run.stderr)
         run = gsb(base)
         expect("without --check the same report exits 0", run.returncode == 0 and "not in the bundle" in run.stdout, run.stdout + run.stderr)
+
+        # The dependency graph is read from git, not from whatever branch is checked out:
+        # a local branch that drops the dependency must not hide the change to it.
+        git(registrar, "switch", "-q", "-c", "local-work")
+        write(registrar / "packages/linked/package.json", json.dumps({"name": "@x/linked"}))
+        git(registrar, "add", "-A")
+        git(registrar, "commit", "-q", "-m", "local branch drops the dependency")
+        run = gsb(base, "--check")
+        expect("a local branch that drops a dependency does not hide a change to it",
+               run.returncode == 1 and "change a transitively bundled package" in run.stdout, run.stdout + run.stderr)
+        git(registrar, "switch", "-q", "main")
+
+        # A hook exports a binding to the repository it runs in; the registrar must still be the one asked.
+        other = base / "other"
+        other.mkdir()
+        git(other, "init", "-q", "-b", "main")
+        git(other, "commit", "-q", "--allow-empty", "-m", "unrelated repository")
+        bound = dict(ENV, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+        run = gsb(base, "--check", env=bound)
+        expect("an inherited git binding does not redirect the registrar queries",
+               run.returncode == 1 and "1 registrar commit(s) touch bundled code" in run.stdout, run.stdout + run.stderr)
+
+        # --fetch that cannot fetch is an error; the cached answer is not passed off as fresh.
+        git(registrar, "remote", "add", "origin", str(base / "no-such-remote"))
+        run = gsb(base, "--check", "--fetch")
+        expect("a failed --fetch is an error, not a cached answer",
+               run.returncode == 2 and "could not fetch the registrar" in run.stdout, run.stdout + run.stderr)
+        run = gsb(base, "--check")
+        expect("without --fetch the cached comparison still works", run.returncode == 1, run.stdout + run.stderr)
+
+        # A plugin that links no registrar package has nothing to compare; that is not "every commit is missing".
+        linked_manifest = (plugin / "package.json").read_text()
+        write(plugin / "package.json", json.dumps({"dependencies": {"left-pad": "1"}}))
+        run = gsb(base, "--check")
+        expect("no linked registrar package is an error, not a list of every commit",
+               run.returncode == 2 and "links no registrar package" in run.stdout, run.stdout + run.stderr)
+        write(plugin / "package.json", linked_manifest)
 
         write(plugin / "gsb.lock.json", json.dumps({"stack": {"govern": {"commit": "0" * 40}}}))
         run = gsb(base, "--check")

@@ -58,11 +58,23 @@ def repo_path(m: dict, repo: dict) -> Path:
     return base_dir(m) / repo["local_path"]
 
 
+# Variables git exports to hooks and `rebase --exec` that bind a child git to
+# the caller's repository (`git rev-parse --local-env-vars`). With them set,
+# `git -C <other repo>` still answers for the caller's repository.
+_GIT_BINDING = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+    "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
+)
+
+
 def git(path: Path, *args: str) -> tuple[int, str]:
     try:
+        env = {k: v for k, v in os.environ.items() if k not in _GIT_BINDING}
         p = subprocess.run(
             ["git", "-C", str(path), *args],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30, env=env,
         )
         return p.returncode, p.stdout.strip()
     except Exception as e:  # noqa: BLE001
@@ -207,11 +219,44 @@ def _find_repo(m: dict, name: str) -> Path | None:
     return None
 
 
-def bundled_registrar_paths(plugin: Path, registrar: Path) -> list[str]:
+def _registrar_packages(registrar: Path, rev: str) -> dict[str, tuple[str, set[str]]] | None:
+    """Workspace packages of the registrar AS COMMITTED at `rev`: name -> (dir, dependency names).
+
+    Read from git, never from the working tree: the checkout may sit on any
+    branch, and the answer must not change with it. None when git fails.
+    """
+    import json
+    rc, listing = git(registrar, "ls-tree", "-r", "--name-only", rev, "--", "packages", "apps")
+    if rc != 0:
+        return None
+    by_name: dict[str, tuple[str, set[str]]] = {}
+    for rel in listing.splitlines():
+        parts = rel.split("/")
+        if len(parts) != 3 or parts[2] != "package.json":
+            continue
+        rc, text = git(registrar, "show", f"{rev}:{rel}")
+        if rc != 0:
+            return None
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return None
+        deps: set[str] = set()
+        for section in ("dependencies", "peerDependencies", "optionalDependencies"):
+            deps.update((data.get(section) or {}).keys())
+        if data.get("name"):
+            by_name[data["name"]] = ("/".join(parts[:2]), deps)
+    return by_name
+
+
+def bundled_registrar_paths(plugin: Path, registrar: Path, revs: list[str]) -> list[str] | None:
     """Registrar directories whose code ends up in the plugin bundle.
 
     Direct ones are the plugin's `link:` dependencies; the rest are the
-    workspace packages those depend on, read from the registrar's manifests.
+    workspace packages those depend on. The dependency graph is the union of
+    the graphs at each of `revs` (the commit the bundle was built from and the
+    registrar's main), so a package bundled at either end counts. None when a
+    manifest cannot be read from git.
     """
     import json
     marker = "link:../bobs-big-brain-registrar/"
@@ -221,23 +266,22 @@ def bundled_registrar_paths(plugin: Path, registrar: Path) -> list[str]:
         for spec in (manifest.get(section) or {}).values():
             if isinstance(spec, str) and spec.startswith(marker):
                 direct.add(spec[len(marker):].strip("/"))
-    by_name: dict[str, tuple[str, set[str]]] = {}
-    for pkg_json in sorted(list(registrar.glob("packages/*/package.json")) + list(registrar.glob("apps/*/package.json"))):
-        data = json.loads(pkg_json.read_text())
-        deps: set[str] = set()
-        for section in ("dependencies", "peerDependencies", "optionalDependencies"):
-            deps.update((data.get(section) or {}).keys())
-        by_name[data["name"]] = (str(pkg_json.parent.relative_to(registrar)), deps)
-    by_dir = {d: n for n, (d, _) in by_name.items()}
-    seen: set[str] = set()
-    todo = [by_dir[d] for d in direct if d in by_dir]
-    while todo:
-        name = todo.pop()
-        if name in seen:
-            continue
-        seen.add(name)
-        todo.extend(dep for dep in by_name[name][1] if dep in by_name)
-    return sorted({by_name[n][0] for n in seen} | direct)
+    paths = set(direct)
+    for rev in revs:
+        by_name = _registrar_packages(registrar, rev)
+        if by_name is None:
+            return None
+        by_dir = {d: n for n, (d, _) in by_name.items()}
+        seen: set[str] = set()
+        todo = [by_dir[d] for d in direct if d in by_dir]
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            todo.extend(dep for dep in by_name[name][1] if dep in by_name)
+        paths |= {by_name[n][0] for n in seen}
+    return sorted(paths)
 
 
 def cmd_bundle(m: dict, args: list[str] | None = None) -> int:
@@ -250,13 +294,24 @@ def cmd_bundle(m: dict, args: list[str] | None = None) -> int:
         print(red("gsb bundle: need local checkouts of the plugin (with gsb.lock.json) and the registrar"))
         return 2
     if "--fetch" in args:
-        git(registrar, "fetch", "--quiet", "origin")
+        rc, out = git(registrar, "fetch", "--quiet", "origin")
+        if rc != 0:
+            # A stale cached origin/main must never be reported as a fresh answer.
+            print(red(f"gsb bundle: could not fetch the registrar: {out.splitlines()[0] if out else 'git fetch failed'}"))
+            return 2
     built_from = json.loads((plugin / "gsb.lock.json").read_text())["stack"]["govern"]["commit"]
     rc, _ = git(registrar, "cat-file", "-e", f"{built_from}^{{commit}}")
     if rc != 0:
         print(red(f"gsb bundle: the registrar checkout does not have commit {built_from[:12]} (try --fetch)"))
         return 2
-    paths = bundled_registrar_paths(plugin, registrar)
+    paths = bundled_registrar_paths(plugin, registrar, [built_from, "origin/main"])
+    if paths is None:
+        print(red("gsb bundle: could not read the registrar's package manifests from git"))
+        return 2
+    if not paths:
+        # An empty path list would make `git log` list every commit in the range.
+        print(red("gsb bundle: the plugin's package.json links no registrar package, so there is nothing to compare"))
+        return 2
     rc, total = git(registrar, "rev-list", "--count", f"{built_from}..origin/main")
     rc2, log = git(registrar, "log", "--format=%h %ad %s", "--date=short", f"{built_from}..origin/main", "--", *paths)
     if rc != 0 or rc2 != 0:
