@@ -24,3 +24,5 @@
 # After any REVIEWED edit to a pinned file, re-pin with:
 #   ./scripts/audit-harness init
 scripts/lint-forbidden-words.sh
+# The pre-push check: dropping a check from its list skips it locally.
+scripts/check-changed.sh
