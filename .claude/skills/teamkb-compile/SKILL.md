@@ -204,6 +204,12 @@ result is *no known coverage* → `new` (not a block).
 **Then branch on MODE:**
 
 - **`digest`** — make **no** durable writes. Carry the `new`/`covered` annotation into the digest. Done.
+- **Optional read-only pre-check (either mode):** write the `new` candidates to a JSON array file and
+  run `python3 ${CLAUDE_SKILL_DIR}/scripts/teamkb-precheck.py <file>`. It reports, per candidate, what
+  the tenant's policy rules and the capture gate would do, without capturing anything (exit 0 none
+  rejected, 1 some rejected, 2 a setting is missing). Needs `TEAMKB_TENANT_ID`, `TEAMKB_C8_GATE` (the
+  gate the nightly runs) and `BBB_REGISTRAR_ROOT` (a built registrar checkout). A predicted rejection
+  is reported, never rewritten to slip past the gate.
 - **`auto`** — for each `new` candidate call **`brain_capture`** `{ title, content, category, filePaths? }`
   (spools the proposal). After all captures, call **`brain_govern`** **once** (it drains the whole spool
   through dedupe → policy/secret-detection → promotion and writes one hash-chained receipt per decision).
@@ -297,7 +303,8 @@ API binds the tailnet-only IP and the data is local `~/.teamkb`). The cron wrapp
 
 **Scripts:** [gather-signals.sh](scripts/gather-signals.sh) ·
 [scan-session-transcripts.py](scripts/scan-session-transcripts.py) ·
-[brain-mcp-config.json](scripts/brain-mcp-config.json).
+[brain-mcp-config.json](scripts/brain-mcp-config.json) ·
+[teamkb-precheck.py](scripts/teamkb-precheck.py) (+ its node helper).
 
 **Cron wrapper (owns scheduling + email/ntfy):** `~/bin/teamkb-compile-daily.sh` (see
 [scheduling](references/scheduling.md)).

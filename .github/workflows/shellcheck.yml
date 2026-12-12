@@ -47,6 +47,9 @@ jobs:
       - name: Prove all-ref signal gathering on isolated Git histories
         run: python3 scripts/test-gather-signals.py
 
+      - name: Prove the compile skill's candidate pre-check
+        run: python3 scripts/test-teamkb-precheck.py
+
       - name: Prove compiler deployment ownership and rollback
         run: bash scripts/test-teamkb-compile-lock.sh
 

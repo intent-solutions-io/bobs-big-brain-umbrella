@@ -58,6 +58,7 @@ CHECKS=(
   'system graph matches its doc|python3 scripts/render-system-graph.py --check'
   'shellcheck on shell scripts|lint_shell'
   'signal gathering on isolated histories|python3 scripts/test-gather-signals.py'
+  'compile skill candidate pre-check|python3 scripts/test-teamkb-precheck.py'
   'compile-deploy ownership and rollback|bash scripts/test-teamkb-compile-lock.sh'
   'shellcheck on the deploy bats file|shellcheck scripts/test-compile-deploy.bats'
   'deploy branches and wrapper delegation|run_bats scripts/test-compile-deploy.bats'
