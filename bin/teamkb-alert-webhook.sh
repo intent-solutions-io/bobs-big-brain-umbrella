@@ -36,10 +36,18 @@ line = f"[{severity}] {topic}: {text}"
 print(json.dumps({"severity": severity, "topic": topic, "text": line, "content": line}))
 ' "$1" "$2" "$3")" || exit 70
 
-# Success is a 2xx status only: curl --fail lets redirects (3xx) through, and
-# redirects are not followed, so a 302 would otherwise count as delivered.
+# Success is a completed transfer AND a 2xx status. curl --fail lets redirects
+# (3xx) through and redirects are not followed, so the status is checked
+# separately; a transfer that fails after the status line (a truncated reply)
+# makes curl exit non-zero while -w still prints that status, so curl's own
+# exit code is checked first.
+curl_rc=0
 code="$(printf '%s' "$body" | curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-  -H 'Content-Type: application/json' --data-binary @- "$url" 2>/dev/null)" || code="${code:-000}"
+  -H 'Content-Type: application/json' --data-binary @- "$url" 2>/dev/null)" || curl_rc=$?
+if [ "$curl_rc" -ne 0 ]; then
+  echo "teamkb-alert-webhook: the request did not complete (curl exit $curl_rc, HTTP ${code:-000})" >&2
+  exit 1
+fi
 case "$code" in
   2[0-9][0-9]) ;;
   *)

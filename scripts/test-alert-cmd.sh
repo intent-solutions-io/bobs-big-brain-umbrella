@@ -50,8 +50,14 @@ class H(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         with open(os.environ["BODY_LOG"], "ab") as f:
             f.write(self.headers.get("Content-Type", "").encode() + b"\t" + body + b"\n")
-        code = int(open(os.environ["RECEIVER_CODE_FILE"]).read())
-        self.send_response(code); self.end_headers()
+        mode = open(os.environ["RECEIVER_CODE_FILE"]).read().strip()
+        if mode == "200-truncated":
+            # Promise 100 bytes, send 5, hang up: curl sees status 200, then a failed transfer.
+            self.send_response(200); self.send_header("Content-Length", "100"); self.end_headers()
+            self.wfile.write(b"short"); self.wfile.flush()
+            self.close_connection = True
+            return
+        self.send_response(int(mode)); self.end_headers()
     def log_message(self, *a): pass
 s = http.server.HTTPServer(("127.0.0.1", 0), H)
 open(os.environ["PORT_FILE"], "w").write(str(s.server_address[1]))
@@ -74,6 +80,8 @@ assert ctype == "application/json", ctype
 assert d == {"severity": "critical", "topic": "sys-incidents", "text": line, "content": line}, d
 PY
 if grep -q 'secret-token' "$work/out"; then fail 'webhook: never prints the URL'; else pass 'webhook: never prints the URL'; fi
+echo 200-truncated >"$work/code"
+expect_rc 1 'webhook: a 200 whose reply is cut short is refused' "$webhook" high sys-incidents x
 echo 302 >"$work/code"
 expect_rc 1 'webhook: a redirect is refused, not counted as delivered' "$webhook" high sys-incidents x
 echo 500 >"$work/code"
