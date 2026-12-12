@@ -59,6 +59,9 @@ jobs:
       - name: Prove the pre-push check rules
         run: bash scripts/test-check-changed.sh
 
+      - name: Prove the alert command contract (floor adapter and webhook)
+        run: bash scripts/test-alert-cmd.sh
+
       - name: Prove deployment branches and installed wrapper delegation
         run: |
           shellcheck scripts/test-compile-deploy.bats
