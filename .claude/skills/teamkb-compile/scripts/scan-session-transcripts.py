@@ -81,7 +81,8 @@ def name_prefixes() -> tuple[str, ...]:
     """Prefixes stripped from a session directory name: the projects root, then home."""
     home = str(Path.home())
     root = os.environ.get("TEAMKB_COMPILE_PROJECTS_ROOT") or os.path.join(home, "000-projects")
-    return (encoded_path(root) + "-", encoded_path(home) + "-")
+    # normpath: '/home/ada/work/' and '/home/ada/work' must give the same prefix.
+    return (encoded_path(os.path.normpath(root)) + "-", encoded_path(os.path.normpath(home)) + "-")
 
 
 def project_name_from_dir(dirname: str) -> str:

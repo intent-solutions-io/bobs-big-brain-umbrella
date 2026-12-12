@@ -176,6 +176,9 @@ class SkillPortabilityTest(unittest.TestCase):
             os.environ['TEAMKB_COMPILE_PROJECTS_ROOT'] = '/srv/code.d'
             self.assertEqual(module.project_name_from_dir('-srv-code-d-api'), 'api')
             self.assertEqual(module.project_name_from_dir('-home-bob-x'), 'home-bob-x')
+            # A trailing slash on the root names projects the same way.
+            os.environ['TEAMKB_COMPILE_PROJECTS_ROOT'] = '/home/ada/work/'
+            self.assertEqual(module.project_name_from_dir('-home-ada-work-repo-a'), 'repo-a')
         finally:
             for k, v in old.items():
                 if v is None:
