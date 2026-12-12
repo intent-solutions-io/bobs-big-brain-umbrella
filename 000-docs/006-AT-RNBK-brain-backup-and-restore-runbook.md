@@ -56,6 +56,30 @@ The archive is `age`-encrypted to **two recipients**, so it restores even if the
 Either private key decrypts any archive. Plaintext is never written to durable disk — the
 in-script restore test decrypts only onto `/dev/shm` (tmpfs).
 
+## On an install that is not ours
+
+Everything above names this company's keys and destinations. They are the defaults only for the
+default profile. Any other install sets `TEAMKB_BACKUP_PROFILE=customer`, which has **no built-in
+recipient and no built-in destination**:
+
+| Variable | Customer profile |
+| --- | --- |
+| `TEAMKB_AGE_RECIPIENT` | Required. The operator's own age recipient. |
+| `TEAMKB_AGE_RECIPIENT_VPS` | Optional second recipient, for a second machine that may restore. |
+| `SOPS_AGE_KEY_FILE` | The identity file matching a recipient. The per-run restore check decrypts with it, so a wrong key fails the run. |
+| `TEAMKB_VPS_REMOTE` / `TEAMKB_R2_REMOTE` | The operator's own off-host storage (`ssh-alias:dir`, rclone `remote:path`). At least one, unless the next row is set. |
+| `TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1` | Accepts a backup that never leaves the machine. |
+
+The run refuses to start, before reading any brain file, when the recipient is missing, when no
+destination is set, or when a recipient is one of this company's two keys. A customer backup
+encrypted to our keys would let us read the customer's brain, so that is refused outright.
+
+Not yet done for the customer profile: failure alerts still go only through this company's alert
+floor (absent elsewhere, so a failure is logged and the success marker is withheld, but nobody is
+paged), and the liveness markers default to an Intent OS path (`INTENT_OS_LIVENESS_DIR` overrides).
+Proof: `scripts/teamkb-backup-buzz-test.sh` (stand-in tools; it has not been run against real age
+keys and real storage on a machine that is not ours).
+
 ## Acceptance gate (runs every backup)
 
 A backup is **kept only if it provably restores**. After encrypting, the script decrypts +

@@ -44,6 +44,7 @@ python3 scripts/render-system-graph.py --check-local # box-only extra: systemd u
 bash scripts/test-teamkb-compile-lock.sh             # shellcheck workflow: compile-deploy ownership/rollback
 bash scripts/test-check-changed.sh                   # shellcheck workflow: the pre-push check's own rules
 python3 scripts/test-gsb-bundle.py                   # shellcheck workflow: the bundle staleness report
+bash scripts/teamkb-backup-buzz-test.sh              # shellcheck workflow: backup restore gate, alerts, install profiles
 ./bin/gsb bundle                                     # is the plugin's committed bundle behind the registrar code it packs?
 shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints every tracked shebang file
 ```
