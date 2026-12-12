@@ -211,6 +211,74 @@ class InstallTests(unittest.TestCase):
         installer.install(self.source, self.destination, self.revision)
         self.assertEqual(self.run_entry().returncode, 0)
 
+    def test_installer_and_wrapper_agree_on_optional_helpers(self):
+        import ast, re
+        wrapper = (ROOT / "bin/teamkb-compile-daily.sh").read_text()
+        match = re.search(r"^\s*optional = (\{[^}]*\})$", wrapper, re.M)
+        self.assertIsNotNone(match, "wrapper no longer declares its optional helper set")
+        self.assertEqual(ast.literal_eval(match.group(1)), set(installer.OPTIONAL_HELPERS))
+
+    def gate_revision(self, include=("default-capture-gate.sh", "default-capture-preflight.sh")):
+        (self.payload / "teamkb-compile-daily.sh").write_text(
+            '#!/bin/sh\n# defaults: default-capture-gate.sh default-capture-preflight.sh\nexit 0\n')
+        for name in include:
+            (self.payload / name).write_text("#!/bin/sh\nexit 0\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Fixture bundled capture gate")
+        revision = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", revision)
+        return revision
+
+    def test_bundled_gate_helpers_are_pinned_and_verified(self):
+        revision = self.gate_revision()
+        receipt = installer.install(self.source, self.destination, revision)
+        self.assertEqual(receipt["files"], 8)
+        release = self.destination / "current"
+        manifest = json.loads((release / "manifest.json").read_text())
+        for name in ("default-capture-gate.sh", "default-capture-preflight.sh"):
+            self.assertIn(name, manifest["sha256"])
+            self.assertEqual(os.stat(release / name).st_mode & 0o777, 0o755)
+        self.assertEqual(self.run_entry().stdout.strip(), "fixture-compiler-ran")
+        gate = release / "default-capture-gate.sh"
+        gate.write_text("#!/bin/sh\necho unverified\n")
+        result = self.run_entry()
+        self.assertEqual(result.returncode, 69)
+        self.assertEqual(result.stdout, "")
+
+    def test_compile_script_naming_a_missing_gate_helper_is_refused(self):
+        installer.install(self.source, self.destination, self.revision)
+        for missing in ("default-capture-gate.sh", "default-capture-preflight.sh"):
+            with self.subTest(missing=missing):
+                kept = tuple(n for n in ("default-capture-gate.sh", "default-capture-preflight.sh") if n != missing)
+                for name in ("default-capture-gate.sh", "default-capture-preflight.sh"):
+                    (self.payload / name).unlink(missing_ok=True)
+                revision = self.gate_revision(include=kept)
+                with self.assertRaisesRegex(ValueError, missing):
+                    installer.install(self.source, self.destination, revision)
+                self.assertEqual((self.destination / "current").resolve().name, self.revision)
+                self.assertEqual(self.run_entry().stdout.strip(), "fixture-compiler-ran")
+
+    def test_installed_bundle_with_an_unpinned_named_gate_helper_is_refused(self):
+        revision = self.gate_revision()
+        installer.install(self.source, self.destination, revision)
+        manifest_path = self.destination / "current/manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        del manifest["sha256"]["default-capture-preflight.sh"]
+        manifest_path.write_text(json.dumps(manifest))
+        result = self.run_entry()
+        self.assertEqual(result.returncode, 69)
+        self.assertEqual(result.stdout, "")
+
+    def test_unknown_extra_file_in_manifest_is_refused(self):
+        installer.install(self.source, self.destination, self.revision)
+        manifest_path = self.destination / "current/manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["sha256"]["surprise.sh"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest))
+        result = self.run_entry()
+        self.assertEqual(result.returncode, 69)
+        self.assertEqual(result.stdout, "")
+
     def test_legacy_five_file_manifest_is_refused(self):
         installer.install(self.source, self.destination, self.revision)
         manifest = self.destination / "current/manifest.json"

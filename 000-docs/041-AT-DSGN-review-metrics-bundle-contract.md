@@ -73,3 +73,21 @@ the real-source disposable install supplies the artifact-completeness evidence.
 Neither proves a live provider call, real usage availability, billing accuracy,
 nightly operation or production acceptance. Parent task closure must retain those
 limits and must not claim installed operation.
+
+## Addendum 2026-12-12: the optional helper list
+
+The single metrics helper became a list, `OPTIONAL_HELPERS` in
+`bin/install-teamkb-compiler.py`, mirrored by `optional` in
+`bin/teamkb-compile-daily.sh`. A test fails when the two differ. The list adds
+`default-capture-gate.sh` and `default-capture-preflight.sh`: a conservative
+capture gate and its self-test that the Compiler can bundle, so an install
+without our disclosure-policy repository still compiles behind a gate (business
+install kit, item 5).
+
+Every rule above now applies to each helper on the list: copied from the selected
+commit and hash-pinned when present; the install refused before replacing
+`current` when the compile script names one that the commit lacks; the launcher
+refusing a bundle whose compile script names a helper missing from its verified
+manifest, or whose manifest lists any file outside the six plus the list. Older
+six- and seven-file bundles are still accepted for rollback. The
+spelling check stays a literal-name match, not dependency analysis.
