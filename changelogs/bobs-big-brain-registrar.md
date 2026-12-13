@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-13T11:41:25Z -->
+<!-- fetched-at: 2026-12-13T14:20:59Z -->
 
 # Changelog
 
@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- **The search canary can check dense coverage** (`canary --max-dense-pending
+  <docs>`): it counts exported memories with no current embedding, without
+  embedding anything, and fails above the threshold; with `--heal` the reindex
+  syncs dense before the re-check. `bin/bbb-reindex-heal.sh` applies it to the
+  tenants in `BBB_REINDEX_DENSE_TENANTS` (none by default) at
+  `BBB_REINDEX_MAX_DENSE_PENDING` (default 50). Added because the dense arm
+  fails open, so our live dense index went seven weeks without new memories
+  and nothing noticed.
 
 - **A retrieval check any install can run on its own brain** (`install-eval`
   in the qmd adapter; `apps/api/deploy/README.md`, "Checking that search still
