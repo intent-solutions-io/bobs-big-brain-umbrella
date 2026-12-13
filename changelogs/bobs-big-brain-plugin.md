@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-13T08:35:37Z -->
+<!-- fetched-at: 2026-12-13T09:15:09Z -->
 
 # Changelog
 
@@ -11,6 +11,15 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- Bundle registrar `a1c14c8`, which pins qmd 2.9.0 (was 2.5.3): the redaction scrub now cleans
+  qmd 2.9.0's per-document tables, and the owned-runtime and recovery checks expect 2.9.0. The
+  lock's qmd version, the smoke workflow's qmd install and the recovery help text follow. qmd's
+  title and full-text rules that recovery verification copies are unchanged in 2.9.0 (checked on
+  a real 2.9.0 index). Install qmd 2.9.0 alongside this build: `bun add -g @tobilu/qmd@2.9.0` or
+  `npm install -g @tobilu/qmd@2.9.0`.
 
 ### Added
 
