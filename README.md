@@ -57,7 +57,7 @@ The category optimizes one axis: recall. We compete on a different one: **govern
 | Deterministic governance | Dedupe, policy and durable settlement | Pre-intake refusals and review-only flags have different receipt behavior. |
 | Cited retrieval | Search hits carry `qmd://` source URIs | A citation does not prove an answer used the fact or is correct. |
 | Tamper-evident history | Hash-chained governance events and retained anchors | A local writer can rewrite the store and all local witnesses. |
-| Local and team modes | In-process local server or authenticated remote proxy | Team mode is code-checked; released and deployed acceptance are separate evidence. |
+| Local and team modes | In-process local server or authenticated remote proxy | Both passed a clean-machine install proof from `main` on 2026-12-12/13; neither path is in a release yet. |
 
 These are implementation boundaries, not a current competitor benchmark. The linked
 [ecosystem thesis](#documentation) records the historical comparison. Recall alone
@@ -68,12 +68,12 @@ does not establish how knowledge was governed or what a model actually used.
 
 | Repo | Layer | What it does |
 |------|-------|--------------|
-| **[bobs-big-brain-compiler](https://github.com/jeremylongshore/bobs-big-brain-compiler)** | **Compile** | Reads and organizes raw sources (npm: `intentional-cognition-os`). Ingests raw corpus (PDF / markdown / web clips) and compiles it into semantic knowledge through six passes, runs episodic research tasks, and emits a governance spool. Deterministic kernel (SQLite + JSONL) + probabilistic compiler (LLM). 5 workspace packages, Apache-2.0. |
+| **[bobs-big-brain-compiler](https://github.com/jeremylongshore/bobs-big-brain-compiler)** | **Compile** | Reads and organizes raw sources (npm: `intentional-cognition-os`). Ingests raw corpus (PDF, Markdown, HTML and plain text) and compiles it into semantic knowledge through six passes, runs episodic research tasks, and emits a governance spool. Deterministic kernel (SQLite + JSONL) + probabilistic compiler (LLM). 5 workspace packages, Apache-2.0. |
 | **[bobs-big-brain-registrar](https://github.com/jeremylongshore/bobs-big-brain-registrar)** | **Govern** | Decides what's admitted to team memory (by code) and keeps the tamper-evident record. Consumes the Compiler's spool, runs every candidate through dedupe → policy → promotion, keeps a hash-chained, by-protocol append-only audit log, and exports curated memory to a searchable tree. The deterministic control plane. 6 apps + 10 packages, Apache-2.0. |
 | **[qmd](https://github.com/tobi/qmd)** (`@tobilu/qmd`) | **Retrieve** | On-device search for markdown, by [@tobi](https://github.com/tobi). qmd supplies the lexical BM25 arm; Govern fuses it with native FTS5 and a lean sqlite-vec/EmbeddingGemma dense arm through RRF (k=60), then freshness/category reranks. No query-time generative LLM call. Every hit is a `qmd://<collection>/<path>` URI — the citation. |
-| **[bobs-big-brain-plugin](https://github.com/jeremylongshore/bobs-big-brain-plugin)** | **Package** | The thing you install. A local-first Claude Code + Cowork plugin that **bundles the Registrar libraries** into one stdio MCP server. Local mode governs and searches in-process; team mode proxies to a server. The Compiler CLI is optional and separate. Native setup needs registry access; semantic retrieval needs a separately provisioned local embedder. |
+| **[bobs-big-brain-plugin](https://github.com/jeremylongshore/bobs-big-brain-plugin)** | **Package** | The thing you install. A local-first plugin that **bundles the Registrar libraries** into one stdio MCP server. Supported in Claude Code; Codex, Grok Build and Hermes packages are partly smoke-tested and other MCP hosts are untested; Cowork is not supported by this layout. Local mode governs and searches in-process; team mode proxies to a server. The Compiler CLI is optional and separate. Native setup needs registry access; semantic retrieval needs a separately provisioned local embedder. |
 
-**Powered by [tobi/qmd](https://github.com/tobi/qmd).** We pin `@tobilu/qmd`, track bumps with Dependabot, and gate upgrades with canary + integration tests. We **do not fork** the search engine — Bob's Big Brain is the product surround (compile + govern + receipts + plugin).
+**Powered by [tobi/qmd](https://github.com/tobi/qmd).** We pin `@tobilu/qmd` exactly and upgrade it deliberately, in lockstep across the Registrar, the plugin bundle and the running install (Dependabot is set to skip it for that reason). A weekly drift check flags a newer upstream release or pins that disagree, and an upgrade must pass the search canary, the integration tests and the retrieval evals. We **do not fork** the search engine — Bob's Big Brain is the product surround (compile + govern + receipts + plugin).
 
 **Operator tip (local team brain):** bare `qmd` uses your personal `~/.cache/qmd`. The team index lives under `~/.teamkb/qmd-index/<tenant>/`. From a [bobs-big-brain-registrar](https://github.com/jeremylongshore/bobs-big-brain-registrar) checkout: `./scripts/bbb-qmd status` (pinned `@tobilu/qmd` binary + team XDG) and `pnpm search-canary`. Full runbook: [000-docs/042-OD-OPSM-bbb-qmd-operator-runbook.md](https://github.com/jeremylongshore/bobs-big-brain-registrar/blob/main/000-docs/042-OD-OPSM-bbb-qmd-operator-runbook.md).
 
@@ -136,7 +136,7 @@ sequenceDiagram
   'lineColor':'#38bdf8','clusterBkg':'#0c192910','clusterBorder':'#0ea5e9'}}}%%
 flowchart TB
     subgraph SRC["Raw corpus"]
-        D["PDF · markdown · web clips"]
+        D["PDF · Markdown · HTML · text"]
     end
     subgraph ICO["bobs-big-brain-compiler (Compile)"]
         K["Kernel — SQLite + JSONL<br/>state · provenance · audit"]
@@ -166,11 +166,11 @@ flowchart TB
 
 ### The Registrar — the governance layer
 
-[`bobs-big-brain-registrar`](https://github.com/jeremylongshore/bobs-big-brain-registrar) is the deterministic control plane for team memory. It ingests the Compiler's spool and runs every candidate through **dedupe → policy → promotion** — secret detection, trust levels, and tenant isolation all live here, enforced by code, not by a model. Durable promotions and rejections are written to a **hash-chained, by-protocol append-only audit log**; curated memory is exported to a category-routed markdown tree and indexed by qmd. An MCP server exposes governed, curated-only search to agents.
+[`bobs-big-brain-registrar`](https://github.com/jeremylongshore/bobs-big-brain-registrar) is the deterministic control plane for team memory. It ingests the Compiler's spool and runs every candidate through **dedupe → policy → promotion** — secret detection, trust levels, and tenant isolation all live here, enforced by code, not by a model. Durable promotions and rejections are written to a **hash-chained, by-protocol append-only audit log**; curated memory is exported to a category-routed markdown tree and indexed by qmd. An MCP server exposes governed search to agents, scoped to curated memory unless a caller asks for another scope.
 
 ### qmd — the retrieval substrate
 
-[`qmd`](https://github.com/tobi/qmd) (by [@tobi](https://github.com/tobi)) is on-device search for markdown, no API key required. We pin it, track it with Dependabot, and gate every version bump through integration tests. In the delivered serving path, qmd supplies one lexical BM25 arm; Govern adds native in-process FTS5 plus a lean sqlite-vec/EmbeddingGemma-300M dense arm and fuses all three with reciprocal-rank fusion (RRF, k=60), then applies freshness/category reranking. Dense fails open to the lexical arms if its embedder is unavailable, and no query-time generative LLM is involved. Every result is a `qmd://<collection>/<path>` URI — which is exactly the citation an answer needs.
+[`qmd`](https://github.com/tobi/qmd) (by [@tobi](https://github.com/tobi)) is on-device search for markdown, no API key required. We pin it exactly and upgrade it deliberately, gated by the search canary, integration tests and retrieval evals. In the delivered serving path, qmd supplies one lexical BM25 arm; Govern adds native in-process FTS5 plus a lean sqlite-vec/EmbeddingGemma-300M dense arm and fuses all three with reciprocal-rank fusion (RRF, k=60), then applies freshness/category reranking. Dense fails open to the lexical arms if its embedder is unavailable, and no query-time generative LLM is involved. Every result is a `qmd://<collection>/<path>` URI — which is exactly the citation an answer needs.
 
 ## Citations, traces and governance receipts
 
@@ -230,21 +230,27 @@ Not a claim — a trail:
 
 - **Dated end-to-end evidence.** The committed [2026-06-14 demo summary](https://github.com/jeremylongshore/bobs-big-brain-compiler/blob/9dc7488/dogfood/runs/demo-2026-06-14T031420Z/summary.json) records seven passing stages. It is historical evidence, not a fresh run or deployed acceptance. Counts from older runs are not current product metrics.
 - **Continuously guarded.** A key-free nightly CI smoke replays the deterministic half (govern → retrieve → cite) off a frozen fixture — any regression in the chain trips a red build, with no API calls and no secrets.
-- **Public dog-food trail.** The Compiler eats its own cooking against real corpora and publishes the citation-verify-rate trend over time. The metrics are public; the source content stays private.
+- **Retrieval is measured, not assumed.** Every Registrar pull request runs a retrieval ratchet over a committed synthetic corpus. On our own server, a nightly eval checks 42 hand-labeled queries against a frozen snapshot of the real brain and fails below a committed floor; the corpus itself stays private.
+- **Clean-machine install proof.** On 2026-12-12 and 2026-12-13 a fresh container followed only the public docs: local mode from a clone, and team mode with a container server, governance pass, admin approval and cited teammate search. Both passed from `main`. The record, including what failed first and what was not exercised, is [000-docs/043](000-docs/043-AA-AUDR-stranger-install-proof-2026-12-12.md).
+- **Dog-food trail.** The Compiler has been run against real corpora with a published citation-verify-rate trend ([progress](https://github.com/jeremylongshore/bobs-big-brain-compiler/blob/main/dogfood/progress.md); last entry 2026-05-22). The metrics are public; the source content stays private.
 
 ## Getting started
 
-**Most people want the plugin** — local governance and cited search inside Claude Code or Cowork; compilation is optional:
+**Most people want the plugin** — local governance and cited search inside Claude Code; compilation is optional:
 
-→ **[jeremylongshore/bobs-big-brain-plugin](https://github.com/jeremylongshore/bobs-big-brain-plugin)** — one command: `npx governed-second-brain init <folder> --index-only` *(skips model compilation; npm/native setup may still access the registry)*
+→ **[jeremylongshore/bobs-big-brain-plugin](https://github.com/jeremylongshore/bobs-big-brain-plugin)** — in Claude Code: `claude plugin marketplace add jeremylongshore/bobs-big-brain-plugin`, then `claude plugin install governed-second-brain`. The plugin README covers the other hosts and the `init` command that builds a brain from a folder.
 
-To run the deterministic fixture demo from source, use Node 22+, git, jq and Corepack. Dependency installation needs registry access; the fixture path makes no model calls:
+> **Known issue:** the published npm installer (`npx governed-second-brain init`, version 1.2.0) stops with a syntax error before doing anything. It is fixed on `main` and waits for the next release. Until then use the marketplace install above, or wire the bundled server from a clone as the plugin README's other-hosts section describes (that path passed the 2026-12-12 clean-machine proof).
+
+**Running a shared team brain** on your own server — container image or systemd, admin tokens, optional HTTPS, scheduled governance and a retrieval check — is documented in the Registrar's [deploy guide](https://github.com/jeremylongshore/bobs-big-brain-registrar/blob/main/apps/api/deploy/README.md). It is built from `main`; the latest Registrar release (v0.8.0) predates it.
 
 <!-- intent-select-partner:start -->
 [![Intent Solutions: Claude Partner Network Select Services Partner](https://raw.githubusercontent.com/intent-solutions-io/.github/b82af5d3e7951d85e39ea9e65cc24ee8278722a7/assets/brand/claude-select-partner.svg)](https://intentsolutions.io/)
 
 Intent Solutions is a Claude Partner Network Select Services Partner.
 <!-- intent-select-partner:end -->
+
+To run the deterministic fixture demo from source, use Node 22+, git, jq and Corepack. Dependency installation needs registry access; the fixture path makes no model calls:
 
 ```bash
 corepack enable
@@ -269,18 +275,18 @@ Full compilation uses the configured model provider and can send source content 
 
 ## Release tags and source state
 
-Latest GitHub release tags checked 2026-10-26. A matching manifest version does not identify the current bundle or installed payload; merged source can lead these tags. Release/distribution reconciliation remains tracked separately.
+Latest GitHub release tags checked 2026-12-13. A matching manifest version does not identify the current bundle or installed payload. Merged source leads these tags: the plugin's and Registrar's `main` carry the team-server kit, the `govern` command and the installer fix described above, none of which is in a release yet.
 
 | Repo | Version | License |
 |------|---------|---------|
 | [bobs-big-brain-plugin](https://github.com/jeremylongshore/bobs-big-brain-plugin) (the installable product) | [v1.2.0](https://github.com/jeremylongshore/bobs-big-brain-plugin/releases/tag/v1.2.0) | Apache-2.0 |
 | [bobs-big-brain-compiler](https://github.com/jeremylongshore/bobs-big-brain-compiler) (npm: `intentional-cognition-os`) | [v1.23.1](https://github.com/jeremylongshore/bobs-big-brain-compiler/releases/tag/v1.23.1) | Apache-2.0 |
 | [bobs-big-brain-registrar](https://github.com/jeremylongshore/bobs-big-brain-registrar) | v0.8.0 | Apache-2.0 |
-| [qmd](https://github.com/tobi/qmd) (upstream dependency) | 2.5.3 — pinned · Dependabot-tracked · integration-test-gated | MIT |
+| [qmd](https://github.com/tobi/qmd) (upstream dependency) | 2.9.0 on `main` (exact pin; the v0.8.0 release pins 2.5.3) · drift-checked weekly · canary- and eval-gated | MIT |
 
 ## Documentation
 
-- **Ecosystem thesis** — *"Compile, Then Govern"*, peer-reviewed and Semantic-Scholar-grounded — has separately maintained copies in both flagships at `000-docs/034-AT-NTRP-ecosystem-thesis.md`.
+- **Ecosystem thesis** — *"Compile, Then Govern"*, grounded in Semantic Scholar sources and reviewed through an AI-assisted academic review workflow (not external peer review). Separately maintained copies live in both flagships at `000-docs/034-AT-NTRP-ecosystem-thesis.md`; they have drifted apart, so read them as historical analysis and take current capability from the code.
 - **Build-direction decision record** — `000-docs/035-AT-DECR-post-thesis-build-direction-2026-05-23.md` (both repos).
 - Per-repo architecture, standards, and ADRs live in each repo's `000-docs/`.
 
