@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-13T09:36:24Z -->
+<!-- fetched-at: 2026-12-13T10:35:49Z -->
 
 # Changelog
 
@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- **A retrieval check any install can run on its own brain** (`install-eval`
+  in the qmd adapter; `apps/api/deploy/README.md`, "Checking that search still
+  finds what it holds"). `freeze` snapshots the export tree and builds a
+  known-item query set from it (each sampled memory's title, answered by its
+  own `qmd://` citation), pinned by SHA-256; `run` rebuilds a throwaway index
+  from the snapshot and compares Recall@10 with a floor the operator accepts
+  from the first run. Alerts go through `TEAMKB_ALERT_CMD` when set. It
+  measures that search still finds what the brain holds, not answer quality,
+  and covers the lexical arms only.
 
 - The API container image now carries qmd as an owned, manifest-verified runtime at
   `/opt/bbb-qmd-runtime`, so a container server answers with `qmd://` citations instead of
