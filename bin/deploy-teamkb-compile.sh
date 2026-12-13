@@ -8,6 +8,7 @@
 #   bin/teamkb-compile-daily.sh     ->  ~/bin/teamkb-compile-daily.sh   (cron 03:30)
 #   bin/teamkb-quality-digest.sh    ->  ~/bin/teamkb-quality-digest.sh  (seed ONLY if absent)
 #   bin/teamkb-backup.sh            ->  ~/bin/teamkb-backup.sh          (teamkb-backup.service 04:30)
+#   bin/qmd-drift-check.sh          ->  ~/bin/qmd-drift-check.sh        (cron Mon 07:00)
 #
 # The runtime-local methodology/decisions.jsonl audit log is PRESERVED (never
 # overwritten by the repo's empty template). Idempotent. Run after merge.
@@ -37,6 +38,8 @@ DIGEST_SRC="$REPO_DIR/bin/teamkb-quality-digest.sh"
 DIGEST_DST="$HOME/bin/teamkb-quality-digest.sh"
 BACKUP_SRC="$REPO_DIR/bin/teamkb-backup.sh"
 BACKUP_DST="$HOME/bin/teamkb-backup.sh"
+DRIFT_SRC="$REPO_DIR/bin/qmd-drift-check.sh"
+DRIFT_DST="$HOME/bin/qmd-drift-check.sh"
 
 mkdir -p "$SKILL_DST" "$REVIEW_DST" "$HOME/bin"
 # Cron opens the `>> .../cron.log` redirect BEFORE the wrapper runs, so the state
@@ -92,6 +95,9 @@ if [[ "$COMPILE_ONLY" = 0 ]]; then
     rm -f -- "$digest_seed"
   fi
   install -m 0755 "$BACKUP_SRC" "$BACKUP_DST"
+  install -m 0755 "$DRIFT_SRC" "$DRIFT_DST"
+  # Same reason as the compile state dir: cron opens the redirect first.
+  mkdir -p "$HOME/.local/state/qmd-drift-check"
 fi
 chmod +x "$SKILL_DST/scripts/gather-signals.sh" "$SKILL_DST/scripts/scan-session-transcripts.py" 2>/dev/null || true
 
@@ -103,7 +109,11 @@ if [[ "$COMPILE_ONLY" = 0 ]]; then
   echo "  review skill   -> $REVIEW_DST"
   echo "  quality digest $DIGEST_ACTION -> $DIGEST_DST (existing observers are managed separately)"
   echo "  backup script  -> $BACKUP_DST"
+  echo "  qmd drift check-> $DRIFT_DST"
 else
-  echo "  review skill, quality digest and backup script left unchanged (--compile-only)"
+  echo "  review skill, quality digest, backup script and qmd drift check left unchanged (--compile-only)"
 fi
 echo "Crontab (install once): 30 3 * * * $WRAP_DST >> \$HOME/.local/state/teamkb-compile-daily/cron.log 2>&1"
+if [[ "$COMPILE_ONLY" = 0 ]]; then
+  echo "Crontab (install once): 0 7 * * 1 $DRIFT_DST >> \$HOME/.local/state/qmd-drift-check/cron.log 2>&1"
+fi

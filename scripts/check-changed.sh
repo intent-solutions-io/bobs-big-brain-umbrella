@@ -66,6 +66,7 @@ CHECKS=(
   'backup restore gate, alerts and install profiles|bash scripts/teamkb-backup-buzz-test.sh'
   'check-changed rules|bash scripts/test-check-changed.sh'
   'alert command contract|bash scripts/test-alert-cmd.sh'
+  'qmd version drift check|bash scripts/test-qmd-drift-check.sh'
 )
 
 cd "$(git rev-parse --show-toplevel)"

@@ -45,6 +45,7 @@ bash scripts/test-teamkb-compile-lock.sh             # shellcheck workflow: comp
 bash scripts/test-check-changed.sh                   # shellcheck workflow: the pre-push check's own rules
 python3 scripts/test-gsb-bundle.py                   # shellcheck workflow: the bundle staleness report
 bash scripts/teamkb-backup-buzz-test.sh              # shellcheck workflow: backup restore gate, alerts, install profiles
+bash scripts/test-qmd-drift-check.sh                 # shellcheck workflow: the qmd version drift check
 ./bin/gsb bundle                                     # is the plugin's committed bundle behind the registrar code it packs?
 shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints every tracked shebang file
 ```
@@ -64,7 +65,8 @@ shellcheck bin/*.sh scripts/*.sh                     # shellcheck workflow lints
 
 `bin/deploy-teamkb-compile.sh` copies the reviewed scripts to where cron/systemd run them —
 `teamkb-compile-daily.sh` (cron 03:30),
-`teamkb-backup.sh` (`teamkb-backup.service` 04:30), plus `.claude/skills/teamkb-{compile,review}/` →
+`teamkb-backup.sh` (`teamkb-backup.service` 04:30), `qmd-drift-check.sh` (cron Mon 07:00: alerts when
+the installed qmd, the registrar's two pins, the plugin lock or npm's latest disagree), plus `.claude/skills/teamkb-{compile,review}/` →
 `~/.claude/skills/`. It seeds the public `teamkb-quality-digest.sh` bootstrap only
 when no destination exists; it preserves an existing observer, including symlinks
 and its mode. Where the operator separately confirms a privately managed observer,
