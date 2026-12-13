@@ -42,7 +42,7 @@ Most "AI memory" tools focus on recall. Bob's Big Brain adds the two things a te
 - **Compile.** Raw sources become derived knowledge: summaries, concepts, topic pages, links, contradictions and gaps, each traced to its source.
 - **Govern.** Every proposed memory passes a deterministic pipeline (dedupe, secret and PII checks, policy, trust levels) before it becomes searchable team memory. Governance decisions are written to a SHA-256 hash-chained audit log.
 
-Search returns `qmd://` citations to the exact source file. It runs on your machine, stores everything in SQLite and Markdown you can read, and needs no hosted service.
+Search returns a `qmd://` citation to the governed memory file behind each hit, which records its author, trust level and content hash. It runs on your machine, stores everything in SQLite and Markdown you can read, and needs no hosted service.
 
 ## The problem
 
@@ -215,14 +215,14 @@ The audit trail is **tamper-evident, not tamper-proof**:
 | Surface | What it gives you | Its limit |
 |---|---|---|
 | Local governance chain | Detects a past decision that was edited or moved. | Someone with write access could rewrite the whole chain and re-hash it. |
-| Chain-head snapshots + git witness | Earlier snapshots expose that kind of full rewrite. The plugin commits each snapshot to a local git repo. | A local commit is not an off-machine copy; push the witness somewhere else for independent evidence. |
+| Chain-head snapshots + git witness | Earlier snapshots expose that kind of full rewrite. The plugin commits each snapshot to a local git repo. | Someone who can rewrite the store, the snapshots and the git witness together can still evade these local checks. Push the witness off the machine for independent evidence. |
 | Team server | Per-user tokens; `brain_audit_verify` reports the server's re-walk of its chain. | It records which token acted, not a cryptographic signature from that person. |
 
 A citation shows where a fact came from, not that a model used it correctly. No immutable-storage or blockchain claim is made.
 
 ## Is it real? — the proof
 
-- **Clean-machine install proof.** On 2026-12-12 and 2026-12-13 a fresh container followed only the public docs: local mode from a clone, then team mode with a container server, a governance pass, admin approval and a cited teammate search. Both passed from `main`. The record, including what broke first and how it was fixed, is [000-docs/043](000-docs/043-AA-AUDR-stranger-install-proof-2026-12-12.md).
+- **Clean-machine install proof.** On 2026-12-12 a fresh container followed only the public docs and passed local mode from a clone. On 2026-12-13 team mode passed with the server in a fresh, hardened container and the plugin clients on a separate Node 22 install with an isolated home directory: governance pass, admin approval and a cited teammate search. Both runs used `main`. The record, including what broke first and how it was fixed, is [000-docs/043](000-docs/043-AA-AUDR-stranger-install-proof-2026-12-12.md).
 - **Retrieval is measured.** Every Registrar pull request runs a retrieval ratchet over a committed synthetic corpus and fails if recall drops. On our own server, a nightly eval runs 42 hand-labeled queries against a frozen snapshot of the real brain and fails below a committed floor.
 - **Governance is measured.** A required CI job scores the govern checks for precision and recall and fails on any missed secret or PII.
 - **End-to-end smoke every night.** A key-free CI job replays govern → retrieve → cite off a frozen fixture, with no API calls and no secrets. The [2026-06-14 demo run](https://github.com/jeremylongshore/bobs-big-brain-compiler/blob/9dc7488/dogfood/runs/demo-2026-06-14T031420Z/summary.json) records all seven stages, compile included.
@@ -265,7 +265,7 @@ scripts/demo-e2e.sh --intkb-repo ../bobs-big-brain-registrar \
   --from-spool dogfood/fixtures/smoke-spool
 ```
 
-For the full demo, compile included, configure a model provider in the Compiler first (your source text is sent to that provider) and keep the `--intkb-repo` flag.
+For the full demo, compile included, configure a model provider in the Compiler first (your source text is sent to that provider), then run the same command without `--from-spool`; keep `--intkb-repo`.
 
 ## Release tags and source state
 
