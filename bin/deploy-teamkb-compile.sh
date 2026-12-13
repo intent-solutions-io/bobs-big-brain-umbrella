@@ -96,6 +96,8 @@ if [[ "$COMPILE_ONLY" = 0 ]]; then
   fi
   install -m 0755 "$BACKUP_SRC" "$BACKUP_DST"
   install -m 0755 "$DRIFT_SRC" "$DRIFT_DST"
+  # Same reason as the compile state dir: cron opens the redirect first.
+  mkdir -p "$HOME/.local/state/qmd-drift-check"
 fi
 chmod +x "$SKILL_DST/scripts/gather-signals.sh" "$SKILL_DST/scripts/scan-session-transcripts.py" 2>/dev/null || true
 
@@ -112,4 +114,6 @@ else
   echo "  review skill, quality digest, backup script and qmd drift check left unchanged (--compile-only)"
 fi
 echo "Crontab (install once): 30 3 * * * $WRAP_DST >> \$HOME/.local/state/teamkb-compile-daily/cron.log 2>&1"
-echo "Crontab (install once): 0 7 * * 1 $DRIFT_DST >> \$HOME/.local/state/qmd-drift-check/cron.log 2>&1"
+if [[ "$COMPILE_ONLY" = 0 ]]; then
+  echo "Crontab (install once): 0 7 * * 1 $DRIFT_DST >> \$HOME/.local/state/qmd-drift-check/cron.log 2>&1"
+fi

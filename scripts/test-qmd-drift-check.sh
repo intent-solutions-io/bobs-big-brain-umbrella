@@ -82,6 +82,16 @@ run; rc=$?
 [ "$rc" = 3 ] && grep -q 'could not read: plugin' "$T/case/alerts" \
   && ok "missing plugin lock: exit 3" || no "missing plugin lock (rc=$rc)"
 
+setup 2.9.0 2.9.0-rc.1 2.9.0 2.9.0 2.9.0
+run; rc=$?
+[ "$rc" = 1 ] && grep -q 'registrar=2.9.0-rc.1' "$T/case/alerts" \
+  && ok "a pre-release pin is not the release: drift, tag kept" || no "pre-release pin (rc=$rc)"
+
+setup 2.9.0 '^2.9.0' 2.9.0 2.9.0 2.9.0
+run; rc=$?
+[ "$rc" = 3 ] && grep -q 'could not read: registrar' "$T/case/alerts" \
+  && ok "a range is not a pin: exit 3" || no "range pin (rc=$rc)"
+
 setup 2.5.3 2.5.3 2.5.3 2.5.3 2.9.0
 run QMD_DRIFT_NO_ALERT=1; rc=$?
 [ "$rc" = 1 ] && [ "$(alerts)" = 0 ] && grep -q 'alert skipped' "$T/case/log/drift.log" \

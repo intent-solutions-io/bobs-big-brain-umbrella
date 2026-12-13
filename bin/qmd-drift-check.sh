@@ -16,6 +16,7 @@
 #
 # Exit 0 when all five agree; 1 when any differs (drift); 3 when a source could
 # not be read, because an unverifiable check is the failure this exists to catch.
+# A pin that is not one exact version (a range such as ^2.9.0) counts as unread.
 # On 1 or 3 it sends one alert. The text names the versions, so each new state
 # alerts once and a repeat of the same state does not.
 #
@@ -45,16 +46,21 @@ mkdir -p "$LOGDIR"
 LOG="$LOGDIR/drift.log"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$LOG"; }
 
-semver() { grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1; }
+# A full version, pre-release tag included, so 2.9.0-rc.1 never reads as 2.9.0.
+VERSION_RE='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
+# First version in a line of output (qmd --version prints `qmd 2.9.0 (sha)`).
+semver() { grep -oE "$VERSION_RE" | head -1; }
+# A pin must be one exact version; a range such as ^2.9.0 is not a pin.
+exact_pin() { grep -xE "$VERSION_RE"; }
 json_field() { # <file> <python expression over d>
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2" 2>/dev/null
 }
 
 installed="$(timeout 30 "$QMD_BIN" --version 2>/dev/null | semver)"
-registrar="$(json_field "$REGISTRAR_DIR/package.json" "d.get('devDependencies',{}).get('@tobilu/qmd') or d.get('dependencies',{}).get('@tobilu/qmd','')" | semver)"
-runtime="$(json_field "$REGISTRAR_DIR/packages/qmd-runtime/package.json" "d['dependencies']['@tobilu/qmd']" | semver)"
-plugin="$(json_field "$PLUGIN_DIR/gsb.lock.json" "d['stack']['retrieve']['version']" | semver)"
-upstream="$(timeout 60 "$NPM_BIN" view @tobilu/qmd version 2>/dev/null | semver)"
+registrar="$(json_field "$REGISTRAR_DIR/package.json" "d.get('devDependencies',{}).get('@tobilu/qmd') or d.get('dependencies',{}).get('@tobilu/qmd','')" | exact_pin)"
+runtime="$(json_field "$REGISTRAR_DIR/packages/qmd-runtime/package.json" "d['dependencies']['@tobilu/qmd']" | exact_pin)"
+plugin="$(json_field "$PLUGIN_DIR/gsb.lock.json" "d['stack']['retrieve']['version']" | exact_pin)"
+upstream="$(timeout 60 "$NPM_BIN" view @tobilu/qmd version 2>/dev/null | exact_pin)"
 
 summary="installed=${installed:-?} registrar=${registrar:-?} runtime=${runtime:-?} plugin=${plugin:-?} upstream=${upstream:-?}"
 
