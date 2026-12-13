@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Deploy the published team-mode plugin and Tier-A canary to a separate tailnet node.
+# Deploy the published team-mode plugin and the tailnet canary to a separate tailnet node.
+# Failure alerts go through the intent-os alert floor, which delivers to Discord using the
+# host's /etc/intentsolutions/alert-discord-webhook (readable via group alert-notify).
 set -euo pipefail
 umask 077
 
@@ -9,14 +11,13 @@ PLUGIN_VERSION="${TEAMKB_CANARY_PLUGIN_VERSION:-1.2.0}"
 SECRETS_SRC="${TEAMKB_CANARY_SECRETS_SRC:-$HOME/.config/intentsolutions/secrets.prod.sops.yaml}"
 INTENT_OS_DIR="${INTENT_OS_DIR:-$HOME/000-projects/intent-os}"
 ALERT_FLOOR_SRC="${AF_NOTIFY_ALERT_FLOOR_SRC:-$INTENT_OS_DIR/ops/alert-floor/alert-floor.sh}"
-BUZZ_NOTIFY_SRC="${BUZZ_NOTIFY_SRC:-$INTENT_OS_DIR/ops/buzz/notify/buzz-notify.sh}"
 
 for required in \
   "$REPO_DIR/bin/teamkb-tailnet-probe.mjs" \
   "$REPO_DIR/bin/teamkb-tailnet-canary.sh" \
   "$REPO_DIR/systemd/user/teamkb-tailnet-canary.service" \
   "$REPO_DIR/systemd/user/teamkb-tailnet-canary.timer" \
-  "$SECRETS_SRC" "$ALERT_FLOOR_SRC" "$BUZZ_NOTIFY_SRC"; do
+  "$SECRETS_SRC" "$ALERT_FLOOR_SRC"; do
   [ -r "$required" ] || { printf 'deploy-teamkb-tailnet-canary: missing %s\n' "$required" >&2; exit 1; }
 done
 
@@ -38,7 +39,6 @@ rsync -a \
   "$REPO_DIR/systemd/user/teamkb-tailnet-canary.timer" \
   "$SECRETS_SRC" \
   "$ALERT_FLOOR_SRC" \
-  "$BUZZ_NOTIFY_SRC" \
   "$REMOTE_HOST:$remote_stage/"
 
 ssh -o BatchMode=yes "$REMOTE_HOST" bash -s -- "$remote_stage" "$PLUGIN_VERSION" <<'REMOTE'
@@ -66,12 +66,10 @@ install -m 0644 "$stage/teamkb-tailnet-canary.service" "$HOME/.config/systemd/us
 install -m 0644 "$stage/teamkb-tailnet-canary.timer" "$HOME/.config/systemd/user/teamkb-tailnet-canary.timer"
 install -m 0600 "$stage/secrets.prod.sops.yaml" "$HOME/.config/intentsolutions/secrets.prod.sops.yaml"
 install -m 0755 "$stage/alert-floor.sh" "$HOME/bin/lib/alert-floor.sh"
-install -m 0755 "$stage/buzz-notify.sh" "$HOME/bin/buzz-notify.sh"
 
-# The host already owns the canonical notifier identity under /etc. Give the
-# unprivileged user service a mode-0600 copy; never print or transmit its value.
-sudo -n install -m 0600 -o "$(id -un)" -g "$(id -gn)" \
-  /etc/intentsolutions/buzz-notify.env "$HOME/.config/intentsolutions/buzz-notify.env"
+# Fail the deploy now, not at the first failed canary, if alerts could not be delivered.
+test -r /etc/intentsolutions/alert-discord-webhook \
+  || { echo "canary alerts need read access to /etc/intentsolutions/alert-discord-webhook (group alert-notify)" >&2; exit 1; }
 
 systemctl --user daemon-reload
 systemctl --user enable teamkb-tailnet-canary.timer >/dev/null
