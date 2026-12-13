@@ -4,6 +4,9 @@
 governance and a person's review, but a teammate's plugin search returns nothing until the API image
 carries qmd.
 
+**Update 2026-12-13:** the team-mode container path passes end to end from both repos' `main`
+branches; see "Re-run 2026-12-13" at the end. It is not yet in a release.
+
 This is install-kit item 7: stand up a brand-new machine from the public docs alone, keep the
 receipts, and call a shape *supported* only after it passes.
 
@@ -65,6 +68,43 @@ receipts, and call a shape *supported* only after it passes.
 |---|---|
 | No team mode, installed from the public clone | Supported on Linux with Node 22 (this run). |
 | No team mode via `npx` (npm 1.2.0) | Not supported until the next release. |
-| Team mode, container install | Not yet: search shows nothing to teammates without qmd. |
+| Team mode, container install | Not on 2026-12-12 (no qmd in the image). Passes on the 2026-12-13 re-run from both repos' `main`; not yet in a release. |
 | Team mode, bare Linux with qmd installed | Not proven by this run. |
 | Customer backup, local-only | Supported (this run, after umbrella PR #162). |
+
+## Re-run 2026-12-13: team mode, container install
+
+Re-run after registrar PR #507 put an owned qmd runtime in the API image and added the API's
+stale-index check.
+
+**Method differences from 2026-12-12:**
+- The server was built with `docker build -f apps/api/deploy/Dockerfile` and started with
+  `docker run`, with the same hardening the image smoke uses (read-only root, `--cap-drop ALL`,
+  `no-new-privileges`). It was not started through `docker compose`.
+- The plugin client ran on the dev box's Node 22 with an isolated `HOME`, not inside
+  `node:22-bookworm`.
+
+**Inputs:** clean `git archive` exports of registrar `48b15aa` and plugin `6b4fc6f`. Nothing else
+from this box was mounted. Tokens lived in mode-600 files and were never printed. Every command for
+tokens, the govern pass and the review came from the registrar deploy README.
+
+| Step | Result |
+|---|---|
+| Server start | Pass: `qmd wired — cited search enabled (… qmd 2.9.0)` and `stale-index refresh every 60s` (the image's default, not overridden) |
+| `init --tenant acme --actor alice`; `token mint --actor bob --role member` | Pass |
+| Plugin team mode, both users | Pass: 10 tools registered; alice and bob each `brain_capture` |
+| Govern pass (README § Governing teammates' captures, container command) | Pass: processed 2, promoted 1 (alice, admin), quarantined 1 (bob, member) |
+| `brain-admin candidates list`, then `approve` as alice | Pass: bob's capture listed as quarantined, member, untrusted; approved to a memory |
+| Bob's plugin `brain_search` for each memory | Pass: `qmd://kb-curated/<id>.md` citations for both |
+
+**Fixes and follow-ups from this run:**
+
+| Item | Where |
+|---|---|
+| The image carries a manifest-verified qmd runtime; the stale-index check makes govern-pass and `brain-admin` promotions searchable | registrar PR #507 |
+| The bare-Linux unit turns the same check on | registrar PR #509 |
+| Plugin README: team governance is a scheduled server pass, not automatic | plugin PR #125 |
+
+**Still open:** a plugin release (npm 1.2.0's installer fails, and the `govern` command exists only
+on `main`; the owner decides release timing), and the bare-Linux path. Compile and off-host storage
+were not exercised, for the same reasons as on 2026-12-12.
