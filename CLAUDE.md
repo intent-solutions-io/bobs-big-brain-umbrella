@@ -92,8 +92,9 @@ implementation is installed as a commit-addressed, hash-verified bundle under
 copies: update each owning source and use its reviewed deployment path. Compiler entry and
 backup changes start in `bin/` here; an existing quality observer has its own owner.
 `teamkb-tailnet-canary.sh` (+ its deploy script) is the
-daily Tier-A proof run from a separate tailnet node through the plugin installed from its public
-GitHub marketplace (`jeremylongshore/bobs-big-brain-plugin`).
+daily tailnet proof run from a separate tailnet node through the published plugin: tier B by default
+(Tier A plus the member write path in the isolated `synthetic-probe` tenant; the admin half is not yet
+proven, see `000-docs/016`), and the deploy runs it once as an on-deploy proof.
 
 ## Public product site
 

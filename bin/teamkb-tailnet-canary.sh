@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Daily Tier-A proof from a separate tailnet node through the published plugin.
+# Daily proof from a separate tailnet node through the published plugin.
+# TEAMKB_CANARY_TIER=b (default) runs the member write-path round trip, which
+# includes every tier A check; TEAMKB_CANARY_TIER=a runs the read-only check.
 set -euo pipefail
 umask 077
 
@@ -12,6 +14,8 @@ NODE_BIN="${TEAMKB_CANARY_NODE:-$(command -v node || true)}"
 AF_LIB="${AF_NOTIFY_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
 API_URL="${TEAMKB_API_URL:-http://100.109.119.103:3847}"
 TENANT_ID="${TEAMKB_TENANT_ID:-synthetic-probe}"
+TIER="${TEAMKB_CANARY_TIER:-b}"
+case "$TIER" in a|b) ;; *) printf 'teamkb-tailnet-canary: TEAMKB_CANARY_TIER must be a or b\n' >&2; exit 64 ;; esac
 
 mkdir -p "$STATE_DIR"
 run_id="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -23,8 +27,8 @@ trap 'unset TEAMKB_API_TOKEN token 2>/dev/null || true; rm -f "$tmp_receipt"' EX
 record_failure() {
   local reason="$1"
   jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg reason "$reason" \
-    --arg apiUrl "$API_URL" \
-    '{ok:false,tier:"a",at:$at,apiUrl:$apiUrl,error:$reason}' > "$tmp_receipt"
+    --arg apiUrl "$API_URL" --arg tier "$TIER" \
+    '{ok:false,tier:$tier,at:$at,apiUrl:$apiUrl,error:$reason}' > "$tmp_receipt"
   install -m 0600 "$tmp_receipt" "$receipt"
   ln -sfn "$(basename "$receipt")" "$STATE_DIR/latest.json"
 
@@ -34,7 +38,7 @@ record_failure() {
     source "$AF_LIB"
     set +e
     alert_output="$(AF_SOURCE=teamkb-tailnet-canary af_dispatch \
-      "Bob's Big Brain Tier-A tailnet canary failed: $reason" \
+      "Bob's Big Brain tier $TIER tailnet canary failed: $reason" \
       "A synthetic teammate on the VPS could not prove the published plugin-to-brain path. Receipt: $receipt" \
       high sys-incidents 2>&1)"
     local alert_code=$?
@@ -64,12 +68,12 @@ token="$($SOPS_BIN -d --output-type json "$SECRETS_FILE" 2>/dev/null \
 export TEAMKB_API_TOKEN="$token" TEAMKB_API_URL="$API_URL" TEAMKB_TENANT_ID="$TENANT_ID"
 
 set +e
-"$NODE_BIN" "$PROBE" --tier a --json --cjs "$CJS" > "$tmp_receipt" 2> "$stderr_file"
+"$NODE_BIN" "$PROBE" --tier "$TIER" --json --cjs "$CJS" > "$tmp_receipt" 2> "$stderr_file"
 probe_code=$?
 set -e
 unset TEAMKB_API_TOKEN token
 
-if [ "$probe_code" -ne 0 ] || ! jq -e '.ok == true and .tier == "a"' "$tmp_receipt" >/dev/null 2>&1; then
+if [ "$probe_code" -ne 0 ] || ! jq -e --arg tier "$TIER" '.ok == true and .tier == $tier' "$tmp_receipt" >/dev/null 2>&1; then
   detail="probe exit=$probe_code"
   if jq -e . "$tmp_receipt" >/dev/null 2>&1; then
     detail="$(jq -r '[.checks[]? | select(.pass == false) | .name] | if length == 0 then "probe receipt rejected" else join(",") end' "$tmp_receipt")"

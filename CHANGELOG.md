@@ -10,6 +10,12 @@ engine and plugin repos. Format based on
 
 ### Changed
 
+- The tailnet canary runs tier B by default: after the tier A checks it proves the member write path
+  from the VPS through the published plugin (capture accepted as a proposal, idempotent repeat, not in
+  curated search, server refuses member promote, raw-inbox read, another tenant and an unknown token,
+  audit chain clean). The canary deploy now runs it once and fails on a failed proof. The admin half of
+  tier B is still open (`000-docs/016`).
+
 - Align the vendored audit-harness with published v2.0.0, preserving the existing
   shell wrapper and all six policy pins. Record 63 installer payload identities
   plus the pinned SemVer document needed by the migration links. Upstream tool

@@ -77,5 +77,13 @@ systemctl --user daemon-reload
 systemctl --user enable teamkb-tailnet-canary.timer >/dev/null
 REMOTE
 
-printf 'Deployed Bob\047s Big Brain Tier-A canary to %s (plugin %s).\n' "$REMOTE_HOST" "$PLUGIN_VERSION"
-printf 'Run proof: ssh %s systemctl --user start teamkb-tailnet-canary.service\n' "$REMOTE_HOST"
+printf 'Deployed Bob\047s Big Brain tailnet canary to %s (plugin %s).\n' "$REMOTE_HOST" "$PLUGIN_VERSION"
+
+# On-deploy proof: run the canary once now and fail the deploy if it fails. The
+# unit is oneshot, so start returns only after the probe finishes.
+if ssh -o BatchMode=yes "$REMOTE_HOST" 'systemctl --user start teamkb-tailnet-canary.service'; then
+  printf 'On-deploy proof passed: %s\n' "$(ssh -o BatchMode=yes "$REMOTE_HOST" 'jq -c "{ok,tier,at,failed:[.checks[]|select(.pass==false)|.name]}" ~/.local/state/teamkb-tailnet-canary/latest.json')"
+else
+  printf 'On-deploy proof FAILED; see: ssh %s journalctl --user -u teamkb-tailnet-canary.service -n 40\n' "$REMOTE_HOST" >&2
+  exit 1
+fi
