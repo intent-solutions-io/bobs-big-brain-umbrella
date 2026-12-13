@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily Bob's Big Brain Tier-A tailnet canary
+Description=Daily Bob's Big Brain tailnet canary
 
 [Timer]
 OnCalendar=*-*-* 07:10:00

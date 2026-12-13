@@ -145,16 +145,31 @@ confinement. The public health endpoint alone is not an authentication proof, wh
 isolated search is mandatory. Tier A does not prove capture, promotion, citation correctness, or
 audit writing.
 
-### Tier B: state-changing acceptance, not yet shipped
+### Tier B: state-changing acceptance, member half shipped
 
-The nightly and on-deploy Tier B canary will use a dedicated synthetic tenant to perform capture ->
-govern -> search -> cite -> audit-verify, followed by cleanup or deterministic retirement. It must
-also run negative controls for an invalid token, wrong tenant, rejected candidate, missing citation,
-and a modified receipt. Any residue is namespaced and discoverable.
+In source, the canary runs Tier B by default (`TEAMKB_CANARY_TIER=b`; `a` keeps the read-only run),
+and the canary deploy runs it once as its on-deploy proof. The installed VPS canary changes only when
+`bin/deploy-teamkb-tailnet-canary.sh` is rerun after a merge; until then the previous version keeps
+running. Through the published plugin, with the
+member token of the isolated `synthetic-probe` tenant, it proves:
 
-Until `compile-then-govern-6ps.4` closes with live receipts, no document may say the scheduled
-tailnet canary proves the full write path. Production rollout requires both Tier A and a fresh manual
-composed-path proof in the meantime.
+- every Tier A check;
+- a fresh, uniquely named capture is accepted as a proposal (`intake=created`) under a
+  deterministic id, and an identical repeat collapses onto that id (`already_exists`);
+- curated search cannot find the new proposal;
+- the server, asked directly, refuses a member promote, a member read of the raw inbox and a request
+  naming another tenant (403), and refuses a token it never issued (401);
+- the governance chain re-walk reports no tamper signatures.
+
+Each run leaves one inbox candidate in `synthetic-probe`, titled `Synthetic tailnet probe
+tierbprobe…`; that residue is namespaced and discoverable.
+
+Still not proven by the scheduled canary, and still required before
+`compile-then-govern-6ps.4` closes: the admin half (govern -> promote -> curated search -> `qmd://`
+citation, with the receipt naming the probe actor), a rejected candidate, a missing citation, a
+modified receipt, and residue retirement. That half needs an admin credential scoped to the probe
+tenant. Until it ships, no document may say the scheduled tailnet canary proves the full write path,
+and production rollout still requires a fresh manual composed-path proof alongside the canary.
 
 ## Tamper-evidence boundary
 
