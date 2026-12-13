@@ -136,7 +136,8 @@ seen="$TMP/seen-env"
 binding='GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_COMMON_DIR|GIT_PREFIX|GIT_OBJECT_DIRECTORY'
 : >"$seen"
 for stub in audit-harness test-lint-forbidden-words.sh lint-forbidden-words.sh \
-  test-teamkb-compile-lock.sh test-check-changed.sh teamkb-backup-buzz-test.sh test-alert-cmd.sh; do
+  test-teamkb-compile-lock.sh test-check-changed.sh teamkb-backup-buzz-test.sh test-alert-cmd.sh \
+  test-qmd-drift-check.sh; do
   printf '#!/usr/bin/env bash\nenv | grep -E "^(%s)=" >>"%s" || true\n' "$binding" "$seen" >"$fixture/scripts/$stub"
   chmod +x "$fixture/scripts/$stub"
 done
