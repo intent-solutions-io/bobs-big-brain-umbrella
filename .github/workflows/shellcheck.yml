@@ -65,6 +65,9 @@ jobs:
       - name: Prove the alert command contract (floor adapter and webhook)
         run: bash scripts/test-alert-cmd.sh
 
+      - name: Prove the qmd version drift check
+        run: bash scripts/test-qmd-drift-check.sh
+
       - name: Prove deployment branches and installed wrapper delegation
         run: |
           shellcheck scripts/test-compile-deploy.bats
