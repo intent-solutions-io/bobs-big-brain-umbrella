@@ -24,7 +24,7 @@
 // about the tailnet.
 //
 // Zero dependencies (Node built-ins only) so it runs anywhere node is, incl. a bare
-// VPS. Exit 0 = all assertions passed; exit 1 = a failure (the wrapper dispatches through the governed Intent OS alert floor to Buzz).
+// VPS. Exit 0 = all assertions passed; exit 1 = a failure (the wrapper dispatches through the governed Intent OS alert floor, which delivers to Discord).
 
 import { spawn } from 'node:child_process';
 import process from 'node:process';
