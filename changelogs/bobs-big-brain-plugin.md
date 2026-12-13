@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-13T14:20:59Z -->
+<!-- fetched-at: 2026-12-13T23:01:36Z -->
 
 # Changelog
 
@@ -23,6 +23,11 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
   is reported (`serviceDown: true`) and never fails the pass.
 
 ### Changed
+
+- The macOS team installer (`onboarding/install-bobs-big-brain.command`) is now a template: the brain admin
+  fills in `API_URL` and `TENANT_ID`, or the teammate is asked for them, instead of the file shipping one
+  team's tailnet address, tenant and admin name. `smoke/live-smoke.mjs` likewise requires `TEAMKB_API_URL`
+  and `TEAMKB_TENANT_ID` and exits 2 without them, rather than defaulting to a specific server.
 
 - Bundle registrar `a1c14c8`, which pins qmd 2.9.0 (was 2.5.3): the redaction scrub now cleans
   qmd 2.9.0's per-document tables, and the owned-runtime and recovery checks expect 2.9.0. The
