@@ -147,8 +147,10 @@ audit writing.
 
 ### Tier B: state-changing acceptance, member half shipped
 
-The daily VPS canary now runs Tier B by default (`TEAMKB_CANARY_TIER=b`; `a` keeps the read-only run),
-and the canary deploy runs it once as its on-deploy proof. Through the published plugin, with the
+In source, the canary runs Tier B by default (`TEAMKB_CANARY_TIER=b`; `a` keeps the read-only run),
+and the canary deploy runs it once as its on-deploy proof. The installed VPS canary changes only when
+`bin/deploy-teamkb-tailnet-canary.sh` is rerun after a merge; until then the previous version keeps
+running. Through the published plugin, with the
 member token of the isolated `synthetic-probe` tenant, it proves:
 
 - every Tier A check;

@@ -79,11 +79,34 @@ REMOTE
 
 printf 'Deployed Bob\047s Big Brain tailnet canary to %s (plugin %s).\n' "$REMOTE_HOST" "$PLUGIN_VERSION"
 
-# On-deploy proof: run the canary once now and fail the deploy if it fails. The
-# unit is oneshot, so start returns only after the probe finishes.
-if ssh -o BatchMode=yes "$REMOTE_HOST" 'systemctl --user start teamkb-tailnet-canary.service'; then
-  printf 'On-deploy proof passed: %s\n' "$(ssh -o BatchMode=yes "$REMOTE_HOST" 'jq -c "{ok,tier,at,failed:[.checks[]|select(.pass==false)|.name]}" ~/.local/state/teamkb-tailnet-canary/latest.json')"
-else
+# On-deploy proof: one fresh run of the newly installed canary, in one remote
+# step so its exit status is the verdict. A run already in progress (the timer)
+# would absorb a start request and report the OLD files' result, so wait for it
+# to finish first, then require a receipt that did not exist before the start.
+if ! proof="$(ssh -o BatchMode=yes "$REMOTE_HOST" bash -s <<'PROOF'
+set -euo pipefail
+unit=teamkb-tailnet-canary.service
+latest="$HOME/.local/state/teamkb-tailnet-canary/latest.json"
+for _ in $(seq 1 60); do
+  systemctl --user is-active --quiet "$unit" || break
+  sleep 5
+done
+if systemctl --user is-active --quiet "$unit"; then
+  echo "a previous canary run is still active after 300s" >&2
+  exit 1
+fi
+before="$(readlink "$latest" 2>/dev/null || true)"
+systemctl --user start "$unit"
+after="$(readlink "$latest" 2>/dev/null || true)"
+if [ -z "$after" ] || [ "$after" = "$before" ]; then
+  echo "the canary did not write a new receipt" >&2
+  exit 1
+fi
+jq -ce '. as $r | select($r.ok == true and $r.tier == "b")
+  | {ok, tier, at, receipt: $ARGS.named.receipt}' --arg receipt "$after" "$latest"
+PROOF
+)"; then
   printf 'On-deploy proof FAILED; see: ssh %s journalctl --user -u teamkb-tailnet-canary.service -n 40\n' "$REMOTE_HOST" >&2
   exit 1
 fi
+printf 'On-deploy proof passed: %s\n' "$proof"
