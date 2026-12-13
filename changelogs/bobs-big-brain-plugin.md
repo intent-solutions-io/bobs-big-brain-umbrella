@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-13T10:35:49Z -->
+<!-- fetched-at: 2026-12-13T11:41:25Z -->
 
 # Changelog
 
@@ -11,6 +11,16 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+
+- **Govern now keeps the embedding (dense) index current.** The refresh after a
+  govern pass updated only the keyword index and then marked the tenant
+  indexed, so the nightly heal never ran the full reindex that syncs dense, and
+  the dense index stopped taking new memories. On our brain it held nothing
+  newer than 2026-10-23. The refresh now runs the dense sync after the keyword
+  update and reports it as `dense` in the pass summary. An unreachable embedder
+  is reported (`serviceDown: true`) and never fails the pass.
 
 ### Changed
 
