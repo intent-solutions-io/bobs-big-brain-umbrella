@@ -90,9 +90,12 @@ report — do not fabricate. The authenticated inbox request is a separate check
 
 ### Phase 1 — Read the quarantined queue
 
-Emit `[phase: inbox] ...`. Call **`brain_inbox`** `{ limit: 100 }`. It returns the quarantined
-member proposals `{ id, title, category, author, capturedAt }`. If the queue is **empty**, that is
-the common, correct outcome — emit a "0 to review" summary and stop (no writes).
+Emit `[phase: inbox] ...`. Call **`brain_inbox`** `{ limit: 100 }`. It returns
+`{ id, status, title, category, author, capturedAt }` per candidate: `quarantined` rows (member
+proposals and held candidates; a hold keeps its candidate quarantined) and flagged `inbox` rows.
+If the queue is **empty**, that is the common, correct outcome, and there are no open holds
+either: emit a "0 to review" summary and stop (no writes). If `brain_inbox` or, later,
+`brain_holds` fails, report the review as incomplete, never as an empty queue.
 
 ### Phase 2 — Judge each candidate (CONSERVATIVE by construction)
 
