@@ -10,7 +10,7 @@ description: |
   (014-AT-DECR). Team mode only (talks to the governed brain API over the tailnet with a dedicated
   admin token). Side-effecting — invoke via the nightly cron wrapper after /teamkb-compile.
   Trigger with "/teamkb-review".
-allowed-tools: 'Read, Bash(command:*), mcp__governed-brain__brain_inbox, mcp__governed-brain__brain_approve, mcp__governed-brain__brain_reject, mcp__governed-brain__brain_search, mcp__governed-brain__brain_status'
+allowed-tools: 'Read, Bash(echo:*), mcp__governed-brain__brain_inbox, mcp__governed-brain__brain_approve, mcp__governed-brain__brain_reject, mcp__governed-brain__brain_search, mcp__governed-brain__brain_status, mcp__governed-brain__brain_holds, mcp__governed-brain__brain_hold_recommend'
 version: 1.0.0
 author: Jeremy Longshore <jeremy@intentsolutions.io>
 license: Proprietary
@@ -90,9 +90,12 @@ report — do not fabricate. The authenticated inbox request is a separate check
 
 ### Phase 1 — Read the quarantined queue
 
-Emit `[phase: inbox] ...`. Call **`brain_inbox`** `{ limit: 100 }`. It returns the quarantined
-member proposals `{ id, title, category, author, capturedAt }`. If the queue is **empty**, that is
-the common, correct outcome — emit a "0 to review" summary and stop (no writes).
+Emit `[phase: inbox] ...`. Call **`brain_inbox`** `{ limit: 100 }`. It returns
+`{ id, status, title, category, author, capturedAt }` per candidate: `quarantined` rows (member
+proposals and held candidates; a hold keeps its candidate quarantined) and flagged `inbox` rows.
+If the queue is **empty**, that is the common, correct outcome, and there are no open holds
+either: emit a "0 to review" summary and stop (no writes). If `brain_inbox` or, later,
+`brain_holds` fails, report the review as incomplete, never as an empty queue.
 
 ### Phase 2 — Judge each candidate (CONSERVATIVE by construction)
 
@@ -113,7 +116,8 @@ knows. Then assign one verdict:
   credential, PII, or private specifics, **reject** or **hold**, never approve. (The server's
   disclosure gate is a backstop, not your primary judgment — a refused approval means you misjudged.)
 - **A 422 from `brain_approve` is the govern layer working** — the deterministic rules refused it
-  (secret/duplicate). Record it as *held-by-the-rules*; do not retry or route around it.
+  (secret/duplicate). Record it as *refused-by-rules* and leave the candidate held; do not retry
+  or route around it. (Flagged `inbox` rows are not approved at all; see *Flagged candidates*.)
 - **Never re-capture a refused candidate yourself.** If you judge a refusal a false positive on a
   span that can be removed without changing the lesson, say so in the summary line for a human.
   Whoever salvages it (an operator or an interactive session) re-proposes the cleaned copy with
@@ -123,6 +127,26 @@ knows. Then assign one verdict:
 - **`reason` is mandatory and lands on the audit chain** — write a specific one-line justification
   (why promote / why reject), not "looks good."
 - One verdict per candidate. Process every candidate in the queue.
+
+**Held candidates — you recommend, a person decides.** Some quarantined candidates are on a
+**hold**: a rule found an audience or secret question it cannot decide (K6). `brain_holds` lists
+them with their triggers; call it with `{ limit: 200 }` so it covers the tenant's whole hold cap
+(the default returns 50). For each, call **`brain_hold_recommend`** `{ candidateId, verdict:
+release|reject, audience?, reasoning }` and count it as *held*. In `--dry-run`, print the
+recommendation instead: `brain_hold_recommend` writes a receipt. Do **not** try to approve or
+reject a held candidate, and never resolve a hold by any other route: no `curator-cli holds
+resolve`, no `sqlite3`, no script, no write under `~/.teamkb`. The API refuses an agent hold
+resolution (`403 human_required`) on purpose, and the curator CLI records its caller as a human,
+so resolving through it puts a false "human" on the audit chain. The nightly wrapper runs you with
+only the tools listed in this skill's front matter; anything else is refused.
+
+**Flagged candidates — the content needs rewriting.** `brain_inbox` rows with `status: "inbox"`
+are candidates the govern sweep left because a rule flagged them for something no hold covers
+(most often `rec-content-sanitization`: a home-directory path or the box's hostname). **Do not call
+`brain_approve` on them**; the rules would refuse it. Choose one of two verdicts: **reject** it if it
+is noise or already covered, or **hold** it if the lesson is worth keeping once the path or
+hostname is generalized, and say so in its summary line, so a person (or an interactive session)
+re-captures a cleaned copy with `derivedFromCandidateId` and then rejects the original.
 
 ### Phase 3 — Summary
 
@@ -167,8 +191,11 @@ These are invocation examples, not run receipts.
 
 - You **recommend**; the deterministic pipeline **owns** the durable write. Never treat a verdict as
   a write.
+- Use only the brain tools for every decision. Never run the curator CLI, `sqlite3` or any script
+  against the brain, and never resolve a hold: that is a person's decision (see *Held candidates*).
 - **Conservative default is HOLD.** A small, honest set of promotions beats an eager one.
-- Never approve sensitive content; a server 422 means you misjudged — hold it.
+- Never approve sensitive content; a server 422 on approval means you misjudged — leave it held
+  and record it as *refused-by-rules*.
 - Every approve/reject carries a specific `reason` (it is recorded in the audit receipt).
 
 ## Provisioning and recommended pre-enable verification

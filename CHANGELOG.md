@@ -24,6 +24,13 @@ engine and plugin repos. Format based on
 
 ### Fixed
 
+- **The review skill says hold decisions belong to a person.** `/teamkb-review` now lists
+  `brain_holds` and `brain_hold_recommend`, drops blanket shell access for `echo`-only phase
+  markers, and tells the agent to recommend on a hold and never resolve one by another route
+  (curator CLI, `sqlite3`, scripts). The agent had resolved six holds through the curator
+  CLI, which records its caller as a human. It also explains the policy-flagged candidates
+  that now reach the review queue.
+
 - **The R2 backup copy is now verified instead of assumed.** rclone v1.60 reads each upload back by
   version ID, which Cloudflare R2 rejects (501 NotImplemented), so every nightly R2 push failed its
   first attempt and the retry skipped the already-uploaded file without checking it. The backup now
