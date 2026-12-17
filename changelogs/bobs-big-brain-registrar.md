@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-14T06:01:20Z -->
+<!-- fetched-at: 2026-12-17T17:45:44Z -->
 
 # Changelog
 
@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   production dependencies bumped by Dependabot (#457).
 
 ### Fixed
+
+- **`curator-cli holds resolve` refuses the review agent.** The command records
+  its actor as a human, and the review agent had used it to resolve six holds the
+  API refuses to let it resolve (`human_required`), leaving human-labelled receipts
+  for an agent's decisions. It now refuses `--actor teamkb-review-agent` with exit
+  3 and changes nothing, as the API does. Another `--actor` still works: the CLI
+  keeps the trust it gives whoever can run it against the store.
 
 - Include the repository's Apache-2.0 license text and package metadata in the
   standalone schema artifact, verified against the packed consumer fixture.

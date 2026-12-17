@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/intent-solutions-io/bobs-big-brain-umbrella/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-14T06:01:20Z -->
+<!-- fetched-at: 2026-12-17T17:45:44Z -->
 
 # Changelog
 
@@ -27,6 +27,12 @@ engine and plugin repos. Format based on
   runtime scripts or adopt unpublished 3.0.0 behavior.
 
 ### Fixed
+
+- **The R2 backup copy is now verified instead of assumed.** rclone v1.60 reads each upload back by
+  version ID, which Cloudflare R2 rejects (501 NotImplemented), so every nightly R2 push failed its
+  first attempt and the retry skipped the already-uploaded file without checking it. The backup now
+  uploads with `--s3-no-head` and compares the remote MD5 with the local archive (byte count where a
+  remote reports no MD5); a mismatch alerts like any failed off-host push.
 
 - **Preserve separately managed quality observers:** full compiler deployment now
   seeds the public quality-digest bootstrap only when its destination is absent.

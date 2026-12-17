@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-14T06:01:20Z -->
+<!-- fetched-at: 2026-12-17T17:45:44Z -->
 
 # Changelog
 
@@ -13,6 +13,13 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 ## [Unreleased]
 
 ### Fixed
+
+- **Team-mode `brain_inbox` shows the candidates a rule flagged.** It listed only
+  `quarantined` candidates, but the govern sweep leaves a flagged candidate (an internal
+  path or hostname, a contradiction) in the `inbox`, where local review lists it as pending
+  and no team reviewer ever saw it. It now reads both statuses, quarantined first, and
+  tags each row with its `status`; either read failing fails the whole list. The API
+  already promotes and rejects both statuses, and approval still re-runs the rules.
 
 - **Govern now keeps the embedding (dense) index current.** The refresh after a
   govern pass updated only the keyword index and then marked the tenant
