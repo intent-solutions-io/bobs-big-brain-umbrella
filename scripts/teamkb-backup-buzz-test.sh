@@ -193,6 +193,45 @@ fi
 exit 0
 EOF
 
+  # Fake rclone over a local directory. FAKE_RCLONE_MODE: ok | md5-mismatch | no-md5.
+  # A copy without --s3-no-head stores the file and then fails, like rclone v1.60 against
+  # R2 (the post-upload read-back by versionId gets 501 NotImplemented).
+  cat > "$FAKEBIN/rclone" <<'EOF'
+#!/usr/bin/env bash
+set -u
+printf 'rclone %s\n' "$*" >> "${FAKE_RCLONE_LOG:?}"
+local_path() { printf '%s/%s' "${FAKE_R2_DIR:?}" "${1#*:}"; }
+cmd="$1"; shift
+no_head=0
+args=()
+for a in "$@"; do
+  case "$a" in
+    --s3-no-head) no_head=1 ;;
+    *) args+=("$a") ;;
+  esac
+done
+case "$cmd" in
+  copy)
+    dest="$(local_path "${args[1]}")"; mkdir -p "$dest"; cp "${args[0]}" "$dest/"
+    [[ "$no_head" -eq 1 ]] || { echo 'Failed to copy: NotImplemented: Not Implemented' >&2; exit 1; }
+    ;;
+  md5sum)
+    f="$(local_path "${args[0]}")"
+    case "${FAKE_RCLONE_MODE:-ok}" in
+      ok) printf '%s  %s\n' "$(md5sum "$f" | cut -d' ' -f1)" "$(basename "$f")" ;;
+      md5-mismatch) printf '%s  %s\n' 00000000000000000000000000000000 "$(basename "$f")" ;;
+      no-md5) printf '%34s%s\n' '' "$(basename "$f")" ;;
+    esac
+    ;;
+  lsf)
+    if [[ "${args[0]}" == --format ]]; then stat -c %s "$(local_path "${args[2]}")"
+    else ls "$(local_path "${args[0]}")"; fi
+    ;;
+  deletefile) rm -f "$(local_path "${args[0]}")" ;;
+  *) exit 2 ;;
+esac
+EOF
+
   cat > "$FAKEBIN/alert-floor.sh" <<'EOF'
 #!/usr/bin/env bash
 set -u
@@ -230,6 +269,7 @@ EOF
   FAKE_SQLITE_MODE=ok
   FAKE_TAR_MODE=ok
   FAKE_SSH_MODE=ok
+  FAKE_RCLONE_MODE=ok
   TEST_VPS_REMOTE=''
   TEST_R2_REMOTE=''
   TEST_PROFILE=''
@@ -275,6 +315,9 @@ run_backup() {
     FAKE_TAR_MODE="$FAKE_TAR_MODE" \
     FAKE_SSH_MODE="$FAKE_SSH_MODE" \
     FAKE_SSH_LOG="$CASE/ssh.log" \
+    FAKE_RCLONE_MODE="$FAKE_RCLONE_MODE" \
+    FAKE_RCLONE_LOG="$CASE/rclone.log" \
+    FAKE_R2_DIR="$CASE/r2" \
     SYSTEMMAP_LOG="$CASE/systemmap.log" \
     PATH="$FAKEBIN:$PATH" \
     bash "$SCRIPT"
@@ -543,6 +586,25 @@ else
   pass 'a refused alert does not turn a failure into success'
 fi
 assert_contains 'the alert command did not accept the sys-backups alert (rc=1)' "$LOG_DIR/backup.log" 'a refused alert is logged'
+
+# ── R2 push: skip rclone's versionId read-back (R2 answers 501) and verify the copy here ──
+make_case r2-verified
+TEST_R2_REMOTE='fake-r2:teamkb-backups'
+run_backup >/dev/null || fail 'R2 push with a matching md5 completes'
+assert_contains 'off-host push OK -> fake-r2:teamkb-backups (md5 verified)' "$LOG_DIR/backup.log" 'R2 copy is md5-verified, not assumed'
+assert_contains 'copy --s3-no-head' "$CASE/rclone.log" 'R2 upload skips the versionId read-back that R2 rejects'
+assert_not_file "$AF_LOG" 'a verified R2 copy raises no alert'
+
+make_case r2-md5-mismatch
+TEST_R2_REMOTE='fake-r2:teamkb-backups' FAKE_RCLONE_MODE=md5-mismatch
+run_backup >/dev/null || fail 'an R2 md5 mismatch keeps the verified local backup'
+assert_contains 'R2 copy md5 mismatch' "$LOG_DIR/backup.log" 'an R2 md5 mismatch is logged'
+assert_contains 'R2 off-host push failed' "$AF_LOG" 'an R2 md5 mismatch is alerted'
+
+make_case r2-no-md5
+TEST_R2_REMOTE='fake-r2:teamkb-backups' FAKE_RCLONE_MODE=no-md5
+run_backup >/dev/null || fail 'a remote without md5 still completes'
+assert_contains '(size matched; remote reports no md5)' "$LOG_DIR/backup.log" 'a remote without md5 falls back to a stated size check'
 
 printf 'Focused checks: %d passed, %d failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]

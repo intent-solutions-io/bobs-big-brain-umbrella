@@ -466,10 +466,36 @@ else
   log "system map refresh SKIPPED (not executable: $SYSTEMMAP)"
 fi
 
-# 6. off-host push (R2). Remaining open item on c5k.4 until the bucket is provisioned.
+# 6. off-host push (R2, or any rclone remote).
+# --s3-no-head: after an upload, rclone v1.60 reads the object back by versionId, which R2
+# answers with 501 NotImplemented. The upload itself had succeeded, so rclone's retry then
+# skipped the "existing" file and reported success without ever checking it. Skip that
+# read-back and compare the remote MD5 with the local file here instead. Backends that
+# report no MD5 fall back to a byte-count match, and the log says which check ran.
+r2_push() {
+  local name local_md5 remote_md5 remote_size
+  name="$(basename "$enc")"
+  rclone copy --s3-no-head "$enc" "$R2_REMOTE/" || return 1
+  local_md5="$(md5sum "$enc" | cut -d' ' -f1)"
+  remote_md5="$(rclone md5sum "$R2_REMOTE/$name" 2>/dev/null | awk '{print $1}')"
+  if [[ "$remote_md5" =~ ^[0-9a-f]{32}$ ]]; then
+    if [ "$remote_md5" != "$local_md5" ]; then
+      log "R2 copy md5 mismatch: local $local_md5, remote $remote_md5"
+      return 1
+    fi
+    R2_CHECK="md5 verified"
+    return 0
+  fi
+  remote_size="$(rclone lsf --format s "$R2_REMOTE/$name" 2>/dev/null)"
+  if [ "$remote_size" != "$(stat -c %s "$enc")" ]; then
+    log "R2 copy size mismatch: local $(stat -c %s "$enc"), remote ${remote_size:-missing}"
+    return 1
+  fi
+  R2_CHECK="size matched; remote reports no md5"
+}
 if [ -n "$R2_REMOTE" ] && command -v rclone >/dev/null; then
-  if rclone copy "$enc" "$R2_REMOTE/"; then
-    log "off-host push OK -> $R2_REMOTE"
+  if r2_push; then
+    log "off-host push OK -> $R2_REMOTE ($R2_CHECK)"
     # remote retention: keep newest $RETAIN on R2 too. R2 has no bucket lifecycle rule,
     # so without this it grows unbounded (a backup target must not accumulate forever).
     # Filenames are UTC-timestamped -> lexical sort == chronological; delete all but newest.
