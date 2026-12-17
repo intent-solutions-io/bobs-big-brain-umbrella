@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-compiler/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-17T17:45:44Z -->
+<!-- fetched-at: 2026-12-17T18:05:52Z -->
 
 # Changelog
 
@@ -23,6 +23,14 @@
   (`compile-then-govern-6ps.14`).
 
 ### Fixed
+
+- **The nightly review agent runs with an enforced tool allow-list.** The wrapper
+  launched `/teamkb-review` with `--dangerously-skip-permissions`, so the agent could run
+  any shell command as the operator. It used that to resolve holds through the local
+  curator CLI, which the API refuses it, leaving receipts that call it a human. The
+  review now runs with `--permission-mode dontAsk --allowedTools` naming only phase-marker
+  echoes, Read and the team-mode brain tools (`brain_holds` and `brain_hold_recommend`
+  included); anything else is refused, not prompted for.
 
 - Count only distinct prior digest nights with valid outcomes and matching read-proof
   receipts before automatic compile graduation. Failed or unverified outcomes do
