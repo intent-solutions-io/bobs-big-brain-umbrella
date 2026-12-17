@@ -24,6 +24,12 @@ engine and plugin repos. Format based on
 
 ### Fixed
 
+- **The R2 backup copy is now verified instead of assumed.** rclone v1.60 reads each upload back by
+  version ID, which Cloudflare R2 rejects (501 NotImplemented), so every nightly R2 push failed its
+  first attempt and the retry skipped the already-uploaded file without checking it. The backup now
+  uploads with `--s3-no-head` and compares the remote MD5 with the local archive (byte count where a
+  remote reports no MD5); a mismatch alerts like any failed off-host push.
+
 - **Preserve separately managed quality observers:** full compiler deployment now
   seeds the public quality-digest bootstrap only when its destination is absent.
   Existing files, modes and symlinks are retained, and the helper reports whether
