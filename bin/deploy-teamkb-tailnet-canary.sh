@@ -7,7 +7,7 @@ umask 077
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${TEAMKB_CANARY_HOST:-${1:-intentsolutions}}"
-PLUGIN_VERSION="${TEAMKB_CANARY_PLUGIN_VERSION:-1.2.0}"
+PLUGIN_VERSION="${TEAMKB_CANARY_PLUGIN_VERSION:-1.3.0}"
 SECRETS_SRC="${TEAMKB_CANARY_SECRETS_SRC:-$HOME/.config/intentsolutions/secrets.prod.sops.yaml}"
 INTENT_OS_DIR="${INTENT_OS_DIR:-$HOME/000-projects/intent-os}"
 ALERT_FLOOR_SRC="${AF_NOTIFY_ALERT_FLOOR_SRC:-$INTENT_OS_DIR/ops/alert-floor/alert-floor.sh}"
@@ -100,8 +100,8 @@ if [ -z "$after" ] || [ "$after" = "$before" ]; then
   echo "the canary did not write a new receipt" >&2
   exit 1
 fi
-jq -ce '. as $r | select($r.ok == true and $r.tier == "b")
-  | {ok, tier, at, receipt: $ARGS.named.receipt}' --arg receipt "$after" "$latest"
+jq -ce '. as $r | select($r.ok == true and $r.tier == $ARGS.named.tier)
+  | {ok, tier, at, receipt: $ARGS.named.receipt}' --arg receipt "$after" --arg tier "${TEAMKB_CANARY_TIER:-c}" "$latest"
 PROOF
 )"; then
   printf 'On-deploy proof FAILED; see: ssh %s journalctl --user -u teamkb-tailnet-canary.service -n 40\n' "$REMOTE_HOST" >&2
