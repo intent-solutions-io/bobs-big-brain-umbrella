@@ -100,8 +100,12 @@ if [ -z "$after" ] || [ "$after" = "$before" ]; then
   echo "the canary did not write a new receipt" >&2
   exit 1
 fi
+# The tier the service itself runs: its own TEAMKB_CANARY_TIER, else the
+# wrapper's default. A service-level rollback to b is then still accepted.
+expected="$(systemctl --user show -p Environment --value "$unit" | tr ' ' '\n' \
+  | sed -n 's/^TEAMKB_CANARY_TIER=//p' | tail -1)"
 jq -ce '. as $r | select($r.ok == true and $r.tier == $ARGS.named.tier)
-  | {ok, tier, at, receipt: $ARGS.named.receipt}' --arg receipt "$after" --arg tier "${TEAMKB_CANARY_TIER:-c}" "$latest"
+  | {ok, tier, at, receipt: $ARGS.named.receipt}' --arg receipt "$after" --arg tier "${expected:-c}" "$latest"
 PROOF
 )"; then
   printf 'On-deploy proof FAILED; see: ssh %s journalctl --user -u teamkb-tailnet-canary.service -n 40\n' "$REMOTE_HOST" >&2

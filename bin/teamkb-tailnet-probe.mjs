@@ -61,6 +61,8 @@ const TENANT_ID = process.env.TEAMKB_TENANT_ID || '';
 // Tier C only: an admin token scoped to the probe tenant. Never passed to the
 // plugin child process; used only for the direct admin calls below.
 const ADMIN_TOKEN = process.env.TEAMKB_PROBE_ADMIN_TOKEN || '';
+// The only tenant tier C may ever write to as admin.
+const PROBE_TENANT = 'synthetic-probe';
 
 function isTailnetUrl(value) {
   try {
@@ -337,15 +339,51 @@ async function runTierC(mcp) {
   const tenant = b.tenant;
   if (!check('admin-token-present', ADMIN_TOKEN.length > 0, ADMIN_TOKEN ? '' : 'TEAMKB_PROBE_ADMIN_TOKEN is unset')) return;
 
-  // (1) The admin token is an admin of the probe tenant and of nothing else. If
-  // it could reach another tenant, stop before any admin write.
+  // (1) The admin token is an admin of the probe tenant and of nothing else, and
+  // that tenant is the designated probe tenant. Otherwise stop before any write.
   const who = await http('/api/auth/whoami', { token: ADMIN_TOKEN });
   const tenants = Array.isArray(who.json?.tenants) ? who.json.tenants : [];
   const adminActor = typeof who.json?.actor === 'string' ? who.json.actor : '';
   const scoped =
+    tenant === PROBE_TENANT &&
     who.status === 200 && who.json?.role === 'admin' && tenants.length === 1 && tenants[0] === tenant && adminActor !== '';
   if (!check('admin-token-scoped-to-probe-tenant', scoped,
-    `status=${who.status} role=${who.json?.role ?? 'none'} tenants=${JSON.stringify(tenants)}`)) return;
+    `tenant=${tenant} status=${who.status} role=${who.json?.role ?? 'none'} tenants=${JSON.stringify(tenants)}`)) return;
+
+  // Whatever happens below, retire what this run created: on a normal run the
+  // steps themselves do it and this finds nothing left; after a failure or a
+  // throw it archives the promoted memory and rejects any open proposal. Each
+  // attempt is independent and bounded by the request timeout.
+  const left = { memId: '', candIds: b.id ? [b.id] : [] };
+  try {
+    await adminWrites(mcp, b, tenant, adminActor, left);
+  } finally {
+    await retireLeftovers(tenant, left);
+  }
+}
+
+async function retireLeftovers(tenant, left) {
+  const attempts = [];
+  if (left.memId) {
+    attempts.push(http(`/api/memories/${encodeURIComponent(left.memId)}/transition?${q(tenant)}`, {
+      method: 'POST', token: ADMIN_TOKEN,
+      body: { to: 'archived', reason: 'tier C probe cleanup after a failed run' },
+    }));
+  }
+  for (const id of left.candIds) {
+    attempts.push(http(`/api/candidates/${encodeURIComponent(id)}/reject?${q(tenant)}`, {
+      method: 'POST', token: ADMIN_TOKEN,
+      body: { reason: 'tier C probe cleanup after a failed run', actorType: 'system' },
+    }));
+  }
+  const outcomes = await Promise.allSettled(attempts);
+  const failed = outcomes.filter((o) => o.status === 'rejected' || o.value.status !== 200).length;
+  if (attempts.length > 0) {
+    check('tier-c-cleanup-after-failure', failed === 0, `${attempts.length - failed}/${attempts.length} leftovers retired`);
+  }
+}
+
+async function adminWrites(mcp, b, tenant, adminActor, left) {
 
   // (2) A fresh proposal, captured by the member.
   const nonce = `tiercprobe${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -357,6 +395,7 @@ async function runTierC(mcp) {
     category: 'reference',
   });
   const candId = typeof cap.candidateId === 'string' ? cap.candidateId : '';
+  if (candId) left.candIds.push(candId);
   if (!check('tier-c-capture-accepted', cap.ok === true && UUID_RE.test(candId),
     `ok=${cap.ok} intake=${cap.intake ?? 'none'}${cap.error ? ' error=' + cap.error : ''}`)) return;
 
@@ -366,6 +405,10 @@ async function runTierC(mcp) {
     body: { reason: 'tier C probe: promote the synthetic proposal', actorType: 'system' },
   });
   const memId = typeof promote.json?.id === 'string' ? promote.json.id : '';
+  if (memId) {
+    left.memId = memId;
+    left.candIds = left.candIds.filter((id) => id !== candId);
+  }
   if (!check('admin-promote-accepted', promote.status === 200 && UUID_RE.test(memId),
     `status=${promote.status}${promote.json?.error ? ' error=' + promote.json.error : ''}`)) return;
 
@@ -399,6 +442,7 @@ async function runTierC(mcp) {
       body: { reason: 'tier C probe: retire the tier B proposal', actorType: 'system' },
     });
     check('admin-reject-accepted', reject.status === 200, `status=${reject.status}`);
+    if (reject.status === 200) left.candIds = left.candIds.filter((id) => id !== b.id);
     if (indexed) {
       const gone = await mcp.callTool('brain_search', { query: b.nonce, scope: 'curated', limit: 5 });
       check('rejected-proposal-not-in-curated-search', gone.source === 'brain-api' && gone.count === 0,
@@ -420,6 +464,7 @@ async function runTierC(mcp) {
   });
   check('admin-archive-accepted', archive.status === 200 && archive.json?.lifecycle === 'archived',
     `status=${archive.status} lifecycle=${archive.json?.lifecycle ?? 'none'}`);
+  if (archive.status === 200) left.memId = '';
   const archived = (await receiptsFor(tenant, memId)).find((e) => e?.action === 'archived');
   check('archive-receipt-names-token-not-claim', archived?.actor?.id === adminActor,
     `actor=${archived?.actor?.id ?? 'none'}`);
