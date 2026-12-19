@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/intent-solutions-io/bobs-big-brain-umbrella/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-17T18:05:52Z -->
+<!-- fetched-at: 2026-12-19T02:14:24Z -->
 
 # Changelog
 
@@ -27,6 +27,13 @@ engine and plugin repos. Format based on
   runtime scripts or adopt unpublished 3.0.0 behavior.
 
 ### Fixed
+
+- **The review skill says hold decisions belong to a person.** `/teamkb-review` now lists
+  `brain_holds` and `brain_hold_recommend`, drops blanket shell access for `echo`-only phase
+  markers, and tells the agent to recommend on a hold and never resolve one by another route
+  (curator CLI, `sqlite3`, scripts). The agent had resolved six holds through the curator
+  CLI, which records its caller as a human. It also explains the policy-flagged candidates
+  that now reach the review queue.
 
 - **The R2 backup copy is now verified instead of assumed.** rclone v1.60 reads each upload back by
   version ID, which Cloudflare R2 rejects (501 NotImplemented), so every nightly R2 push failed its

@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-17T18:05:52Z -->
+<!-- fetched-at: 2026-12-19T02:14:24Z -->
 
 # Changelog
 
@@ -13,6 +13,11 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 ## [Unreleased]
 
 ### Fixed
+
+- **Team-mode `brain_inbox` returns each candidate's content.** It returned metadata only,
+  so the nightly review agent could not read what it was judging: on 2026-12-18 it rejected
+  four duplicates by title and left five undecided for lack of a body. Rows now carry
+  `content` (first 4000 characters) and `contentTruncated`.
 
 - **Team-mode `brain_inbox` shows the candidates a rule flagged.** It listed only
   `quarantined` candidates, but the govern sweep leaves a flagged candidate (an internal
