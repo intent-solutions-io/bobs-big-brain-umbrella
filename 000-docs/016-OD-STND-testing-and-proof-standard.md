@@ -135,7 +135,7 @@ API. It requires:
 - a pinned published-plugin release path, healthy team mode, and the reported API service version;
 - a successful member-token `brain_search` in the isolated `synthetic-probe` tenant;
 - no access to the team corpus and no durable write;
-- a content-safe receipt and governed Buzz incident alert on failure.
+- a content-safe receipt and a governed alert-floor incident (delivered to Discord) on failure.
 
 The Tier-A proof bundle combines the daily receipt with peer-identity and route or ACL evidence
 captured at deployment and whenever the tailnet configuration changes. Together they prove network
@@ -145,31 +145,52 @@ confinement. The public health endpoint alone is not an authentication proof, wh
 isolated search is mandatory. Tier A does not prove capture, promotion, citation correctness, or
 audit writing.
 
-### Tier B: state-changing acceptance, member half shipped
+### Tier B: member write path, shipped
 
-In source, the canary runs Tier B by default (`TEAMKB_CANARY_TIER=b`; `a` keeps the read-only run),
-and the canary deploy runs it once as its on-deploy proof. The installed VPS canary changes only when
-`bin/deploy-teamkb-tailnet-canary.sh` is rerun after a merge; until then the previous version keeps
-running. Through the published plugin, with the
-member token of the isolated `synthetic-probe` tenant, it proves:
+Tier B runs every Tier A check, then, through the published plugin with the member token of the
+isolated `synthetic-probe` tenant, proves:
 
-- every Tier A check;
 - a fresh, uniquely named capture is accepted as a proposal (`intake=created`) under a
   deterministic id, and an identical repeat collapses onto that id (`already_exists`);
-- curated search cannot find the new proposal;
 - the server, asked directly, refuses a member promote, a member read of the raw inbox and a request
   naming another tenant (403), and refuses a token it never issued (401);
 - the governance chain re-walk reports no tamper signatures.
 
-Each run leaves one inbox candidate in `synthetic-probe`, titled `Synthetic tailnet probe
-tierbprobe…`; that residue is namespaced and discoverable.
+"Curated search cannot find the new proposal" is asserted only where the server indexes the tenant.
+The team API's search index is bound to one tenant (`intent-solutions`) and answers any other
+tenant with `indexed: false` (registrar #518). On our server the check therefore cannot fail, so
+the probe lists it under `unproven` in the receipt instead of counting it as a pass.
 
-Still not proven by the scheduled canary, and still required before
-`compile-then-govern-6ps.4` closes: the admin half (govern -> promote -> curated search -> `qmd://`
-citation, with the receipt naming the probe actor), a rejected candidate, a missing citation, a
-modified receipt, and residue retirement. That half needs an admin credential scoped to the probe
-tenant. Until it ships, no document may say the scheduled tailnet canary proves the full write path,
-and production rollout still requires a fresh manual composed-path proof alongside the canary.
+### Tier C: admin half, shipped (the scheduled default)
+
+The canary runs Tier C by default (`TEAMKB_CANARY_TIER=c`; `b` and `a` stop earlier), and the canary
+deploy runs it once as its on-deploy proof. It runs every Tier B check, then uses a second token,
+`synthetic-probe-admin`: an admin of the `synthetic-probe` tenant and of nothing else, minted
+2026-12-19 with a one-year expiry and stored only in the encrypted canary secrets file. The probe
+refuses to make any admin write unless `whoami` shows exactly that one tenant. The plugin process
+never receives this token. Tier C proves:
+
+- a fresh member proposal is promoted through the deterministic gate (200) and the stored memory
+  is active in the probe tenant;
+- the promotion receipt names `synthetic-probe-admin`;
+- Tier B's proposal is rejected (200) and its receipt names `synthetic-probe-admin`, so each run
+  retires its own residue;
+- the promoted memory is archived (200, `lifecycle=archived`) by a request whose body claims a
+  different identity, and the receipt still names `synthetic-probe-admin` (registrar #517 made the
+  server stamp the token's identity on lifecycle receipts);
+- the chain re-walk after those admin writes reports no tamper signatures.
+
+Each run leaves nothing active: the promoted memory is archived and Tier B's proposal is rejected.
+
+**Still unproven by the scheduled canary**, and listed under `unproven` in every receipt: curated
+search finding the promoted memory with a `qmd://` citation, and curated search excluding the
+proposal and the rejected candidate. These need an indexed tenant, and our server indexes only the
+company tenant; running the canary's admin writes there would put synthetic receipts and an admin
+credential for the company brain on the VPS, which we do not do. A modified-receipt negative control
+is covered by the registrar's audit-chain tests, not by tampering with the live chain. Until search
+is proven for a probe tenant, no document may say the scheduled canary proves cited retrieval of a
+newly promoted memory, and production rollout still requires a fresh manual composed-path proof of
+that step.
 
 ## Tamper-evidence boundary
 

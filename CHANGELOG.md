@@ -10,6 +10,15 @@ engine and plugin repos. Format based on
 
 ### Changed
 
+- The tailnet canary runs tier C by default: after tier B it uses a probe-tenant-only admin token
+  to promote a fresh proposal (stored active, receipt names the probe admin), reject tier B's
+  proposal (so each run retires its residue), and archive the promoted memory under a receipt that
+  names the token even though the request claims another identity; the chain re-walk follows. The
+  probe refuses admin writes unless the token is scoped to exactly the probe tenant, and never hands
+  it to the plugin. Curated-search assertions run only where the server indexes the tenant; on our
+  server they are listed under `unproven` in the receipt instead of passing vacuously (they could
+  not fail, because the API indexes only the company tenant). The canary deploys plugin 1.3.0 and
+  its unit timeout is 300 s. Doc 016 says exactly what is and is not proven.
 - The tailnet canary runs tier B by default: after the tier A checks it proves the member write path
   from the VPS through the published plugin (capture accepted as a proposal, idempotent repeat, not in
   curated search, server refuses member promote, raw-inbox read, another tenant and an unknown token,

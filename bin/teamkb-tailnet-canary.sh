@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Daily proof from a separate tailnet node through the published plugin.
-# TEAMKB_CANARY_TIER=b (default) runs the member write-path round trip, which
-# includes every tier A check; TEAMKB_CANARY_TIER=a runs the read-only check.
+# TEAMKB_CANARY_TIER=c (default) runs the member write path and then the admin
+# half with the probe tenant's admin token; b stops after the member write path
+# and a runs the read-only check. Each tier includes every check of the ones below.
 set -euo pipefail
 umask 077
 
@@ -14,15 +15,15 @@ NODE_BIN="${TEAMKB_CANARY_NODE:-$(command -v node || true)}"
 AF_LIB="${AF_NOTIFY_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
 API_URL="${TEAMKB_API_URL:-http://100.109.119.103:3847}"
 TENANT_ID="${TEAMKB_TENANT_ID:-synthetic-probe}"
-TIER="${TEAMKB_CANARY_TIER:-b}"
-case "$TIER" in a|b) ;; *) printf 'teamkb-tailnet-canary: TEAMKB_CANARY_TIER must be a or b\n' >&2; exit 64 ;; esac
+TIER="${TEAMKB_CANARY_TIER:-c}"
+case "$TIER" in a|b|c) ;; *) printf 'teamkb-tailnet-canary: TEAMKB_CANARY_TIER must be a, b or c\n' >&2; exit 64 ;; esac
 
 mkdir -p "$STATE_DIR"
 run_id="$(date -u +%Y%m%dT%H%M%SZ)"
 receipt="$STATE_DIR/run-$run_id.json"
 stderr_file="$STATE_DIR/run-$run_id.stderr"
 tmp_receipt="$(mktemp "$STATE_DIR/.receipt.XXXXXX")"
-trap 'unset TEAMKB_API_TOKEN token 2>/dev/null || true; rm -f "$tmp_receipt"' EXIT
+trap 'unset TEAMKB_API_TOKEN TEAMKB_PROBE_ADMIN_TOKEN token admin_token 2>/dev/null || true; rm -f "$tmp_receipt"' EXIT
 
 record_failure() {
   local reason="$1"
@@ -62,16 +63,27 @@ fi
 [ -r "$PROBE" ] || record_failure "probe runtime is unavailable"
 [ -r "$CJS" ] || record_failure "published plugin runtime is unavailable"
 
-token="$($SOPS_BIN -d --output-type json "$SECRETS_FILE" 2>/dev/null \
-  | jq -er '.teamkb_synthetic_probe_token | strings | select(length > 0)' 2>/dev/null)" \
+# One non-empty string field of the encrypted secrets file; nothing else is kept.
+secret_field() {
+  $SOPS_BIN -d --output-type json "$SECRETS_FILE" 2>/dev/null \
+    | jq -er --arg k "$1" '.[$k] | strings | select(length > 0)' 2>/dev/null
+}
+token="$(secret_field teamkb_synthetic_probe_token)" \
   || record_failure "synthetic probe token could not be decrypted"
 export TEAMKB_API_TOKEN="$token" TEAMKB_API_URL="$API_URL" TEAMKB_TENANT_ID="$TENANT_ID"
+# Tier C also needs the probe tenant's admin token. The probe uses it only for
+# its own admin calls and never hands it to the plugin.
+if [ "$TIER" = c ]; then
+  admin_token="$(secret_field teamkb_synthetic_probe_admin_token)" \
+    || record_failure "synthetic probe admin token could not be decrypted"
+  export TEAMKB_PROBE_ADMIN_TOKEN="$admin_token"
+fi
 
 set +e
 "$NODE_BIN" "$PROBE" --tier "$TIER" --json --cjs "$CJS" > "$tmp_receipt" 2> "$stderr_file"
 probe_code=$?
 set -e
-unset TEAMKB_API_TOKEN token
+unset TEAMKB_API_TOKEN TEAMKB_PROBE_ADMIN_TOKEN token admin_token
 
 if [ "$probe_code" -ne 0 ] || ! jq -e --arg tier "$TIER" '.ok == true and .tier == $tier' "$tmp_receipt" >/dev/null 2>&1; then
   detail="probe exit=$probe_code"

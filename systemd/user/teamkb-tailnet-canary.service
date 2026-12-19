@@ -1,8 +1,8 @@
 [Unit]
-Description=Bob's Big Brain synthetic-teammate tailnet canary (tier B round trip by default)
+Description=Bob's Big Brain synthetic-teammate tailnet canary (tier C member and admin round trip by default)
 Documentation=https://github.com/intent-solutions-io/bobs-big-brain-umbrella/blob/main/000-docs/011-AT-RNBK-teammate-brain-onboarding.md
 
 [Service]
 Type=oneshot
 ExecStart=%h/.local/lib/bbb-canary/teamkb-tailnet-canary.sh
-TimeoutStartSec=180
+TimeoutStartSec=300
