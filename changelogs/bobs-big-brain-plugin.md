@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-19T03:19:43Z -->
+<!-- fetched-at: 2026-12-19T03:37:23Z -->
 
 # Changelog
 
@@ -11,6 +11,15 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+
+- **Team search says when the tenant has no index.** A team brain that indexes one tenant
+  answers any other with `indexed: false` (Registrar #518). `brain_search` now passes that on with a
+  note instead of an empty result that reads like "nothing matched". Bundle rebuilt from Registrar
+  7c796e8.
+- `brain_transition`'s `actor` is described as ignored by current team brains, which record the
+  calling token's identity in the receipt (Registrar #517).
 
 ## [1.3.0] - 2026-12-18
 
