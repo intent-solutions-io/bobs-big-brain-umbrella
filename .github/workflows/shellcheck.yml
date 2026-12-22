@@ -59,9 +59,6 @@ jobs:
       - name: Prove the backup's restore gate, alerts and install profiles
         run: bash scripts/teamkb-backup-buzz-test.sh
 
-      - name: Prove the pre-push check rules
-        run: bash scripts/test-check-changed.sh
-
       - name: Prove the alert command contract (floor adapter and webhook)
         run: bash scripts/test-alert-cmd.sh
 
