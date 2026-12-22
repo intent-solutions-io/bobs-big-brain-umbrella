@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-21T06:01:06Z -->
+<!-- fetched-at: 2026-12-22T19:59:38Z -->
 
 # Changelog
 
@@ -11,6 +11,15 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- **The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest)** (v0.1.2+
+  on `PATH`) reading `.affectest.json`; `scripts/check-changed.sh` and its rule test are removed.
+  Same behaviour: docs-only changes (`000-docs/`, `assets/`, root Markdown, `LICENSE`,
+  `.gitignore`) run nothing, anything else runs the unit lane, and a pass is recorded against the
+  exact tree. `pnpm check:changed` still works and now calls affectest. The profile and hook are
+  pinned in `.harness-hash`.
 
 ### Fixed
 

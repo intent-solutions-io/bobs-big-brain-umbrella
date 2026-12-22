@@ -1,10 +1,19 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-compiler/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-21T06:01:06Z -->
+<!-- fetched-at: 2026-12-22T19:59:38Z -->
 
 # Changelog
 
 ## [Unreleased]
+
+### Fixed
+
+- The nightly inbox review no longer times out waiting on background work. The tool
+  allow-list approved tools but removed none, so under `dontAsk` the review agent could
+  start a background subagent and a scheduled wakeup; `claude -p` then waited until the
+  900 s timeout killed it (2026-12-19 and 2026-12-22). The review now runs with
+  `--tools Read,Bash`, so those tools do not exist in its session; the brain tools still
+  come from the MCP config.
 
 ### Changed
 

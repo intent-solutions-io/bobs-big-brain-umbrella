@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/intent-solutions-io/bobs-big-brain-umbrella/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-21T06:01:06Z -->
+<!-- fetched-at: 2026-12-22T19:59:38Z -->
 
 # Changelog
 
@@ -14,6 +14,16 @@ engine and plugin repos. Format based on
 
 ### Changed
 
+- The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) v0.1.2
+  reading `.affectest.json`, replacing `scripts/check-changed.sh` and its rule test. Same
+  behaviour: a change under `.beads/` alone runs nothing, anything else runs every check the
+  workflows run, and a pass is recorded against the exact working tree. The shellcheck helper
+  moved to `scripts/lint-shell.sh`. `.affectest.json` is pinned in `.harness-hash` in place of the
+  old script. The hook block sits at the top of `.beads/hooks/pre-push`; CLAUDE.md and AGENTS.md
+  carry affectest's Essential commands block.
+- The test-selection companion is renamed from its working name `code-intel` to `affectest`
+  (repo `jeremylongshore/affectest`, local `~/000-projects/affectest/`) in `repos.yml`,
+  `system-graph.yml`, the topology map and CLAUDE.md, ahead of its first release.
 - The tailnet canary runs tier C by default: after tier B it uses a probe-tenant-only admin token
   to promote a fresh proposal (stored active, receipt names the probe admin), reject tier B's
   proposal (so each run retires its residue), and archive the promoted memory under a receipt that
