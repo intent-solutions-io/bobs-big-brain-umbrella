@@ -102,7 +102,7 @@ repo named `intent-brain`, or for the marketplace that used to publish it.
 
 ## 3. Doctrine — the umbrella is the single working surface
 
-(`repos.yml` also lists `code-intel`, `layer: tool`: a test-selection companion that installs and
+(`repos.yml` also lists `affectest`, `layer: tool`: a test-selection companion that installs and
 works without the brain. It is tracked here, not part of the brain.)
 
 The four repos stay **independent** (each has its own CI, releases, and visibility — collapsing them
