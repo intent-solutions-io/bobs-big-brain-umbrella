@@ -31,6 +31,8 @@ on:
         '.audit-harness/**',
         '.harness-hash',
         '.harness-hash-extra-patterns',
+        '.affectest.json',
+        'scripts/lint-shell.sh',
         '.github/workflows/docs-honesty.yml',
       ]
   pull_request:
@@ -43,6 +45,8 @@ on:
         '.audit-harness/**',
         '.harness-hash',
         '.harness-hash-extra-patterns',
+        '.affectest.json',
+        'scripts/lint-shell.sh',
         '.github/workflows/docs-honesty.yml',
       ]
   workflow_dispatch:

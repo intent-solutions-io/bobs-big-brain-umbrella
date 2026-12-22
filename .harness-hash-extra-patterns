@@ -26,3 +26,5 @@
 scripts/lint-forbidden-words.sh
 # The pre-push check's profile (affectest): widening its ignore list or dropping a check skips it locally.
 .affectest.json
+# The shellcheck helper the profile runs: weakening it skips the local lint.
+scripts/lint-shell.sh
