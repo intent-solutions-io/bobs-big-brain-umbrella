@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-22T19:59:38Z -->
+<!-- fetched-at: 2026-12-22T20:21:28Z -->
 
 # Changelog
 
@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) (v0.1.2+ on
+  `PATH`) reading `.affectest.json`; `scripts/check-changed.sh` and its rule test are removed.
+  Same selection: a change inside `apps/*` or `packages/*` builds the workspace and tests that
+  package plus every package depending on it (checked against the old script: 13 packages for a
+  schema change); root config, lockfiles, `scripts/`, `tests/`, `.github/` and `.husky/` run the
+  full suite; documentation runs nothing. `pnpm check:changed` still works. The profile is pinned
+  in `.harness-hash`.
 
 ### Added
 
