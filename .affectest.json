@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "base": "origin/main",
+  "ignore": [".beads/**"],
+  "full_triggers": [],
+  "full": {
+    "run": [
+      ["./scripts/audit-harness", "verify"],
+      ["bash", "scripts/test-lint-forbidden-words.sh"],
+      ["bash", "scripts/lint-forbidden-words.sh", "README.md"],
+      ["python3", "scripts/render-system-graph.py", "--check"],
+      ["bash", "scripts/lint-shell.sh"],
+      ["python3", "scripts/test-gather-signals.py"],
+      ["python3", "scripts/test-teamkb-precheck.py"],
+      ["bash", "scripts/test-teamkb-compile-lock.sh"],
+      ["shellcheck", "scripts/test-compile-deploy.bats"],
+      ["bats", "scripts/test-compile-deploy.bats"],
+      ["python3", "scripts/test-gsb-bundle.py"],
+      ["bash", "scripts/teamkb-backup-buzz-test.sh"],
+      ["bash", "scripts/test-alert-cmd.sh"],
+      ["bash", "scripts/test-qmd-drift-check.sh"]
+    ]
+  },
+  "rules": []
+}

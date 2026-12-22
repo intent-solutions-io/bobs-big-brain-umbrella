@@ -220,7 +220,7 @@ nodes:
     kind: repo
     layer: coordination
     locus: affectest (jeremylongshore/affectest)
-    note: "test-selection companion (renamed from code-intel 2026-12-22). Not wired to any brain repo yet: each repo still runs its own scripts/check-changed.sh from pre-push until adoption replaces them. No brain dependency; the planned lesson path is v0.2."
+    note: "test-selection companion (renamed from code-intel 2026-12-22), v0.1.2. The umbrella runs it from pre-push (.affectest.json, pinned in .harness-hash); registrar, compiler and plugin still run their own scripts/check-changed.sh until adoption replaces them. No brain dependency; the planned lesson path is v0.2."
 
   # ── schedules: the nightly pipeline ───────────────────────────────────────
   - id: compile-cron

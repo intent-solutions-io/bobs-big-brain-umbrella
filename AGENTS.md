@@ -1,5 +1,22 @@
 # Repository Guidelines
 
+<!-- >>> affectest -->
+## Essential commands
+
+Before every push, run the tests this change touches. The full suite runs
+whenever the selection is unsure, and the reason is printed.
+
+```sh
+affectest changed
+```
+
+To see what would run and why, without running anything:
+
+```sh
+affectest changed --print
+```
+<!-- <<< affectest -->
+
 ## Scope and Structure
 
 This repository is the documentation-first umbrella for Bob's Big Brain. It
@@ -26,8 +43,8 @@ every push, run the checks CI runs (the pre-push hook does this on branch
 pushes; about half a minute, instant when the same tree already passed):
 
 ```bash
-bash scripts/check-changed.sh          # every CI check, unless only .beads/ changed
-bash scripts/check-changed.sh --print  # show what it would run and why; runs nothing
+affectest changed          # every CI check, unless only .beads/ changed
+affectest changed --print  # show what it would run and why; runs nothing
 ```
 
 In the registrar, compiler and plugin repositories the same command is
