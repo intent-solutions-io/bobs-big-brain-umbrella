@@ -138,7 +138,7 @@ graph LR
     faithfulness_timer["faithfulness-timer"]
   end
   subgraph coordination[coordination]
-    code_intel["code-intel"]
+    affectest["affectest"]
     repos_yml["repos-yml"]
     cross_session_log["cross-session-log"]
     beads_umbrella["beads-umbrella"]

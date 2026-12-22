@@ -10,6 +10,9 @@ engine and plugin repos. Format based on
 
 ### Changed
 
+- The test-selection companion is renamed from its working name `code-intel` to `affectest`
+  (repo `jeremylongshore/affectest`, local `~/000-projects/affectest/`) in `repos.yml`,
+  `system-graph.yml`, the topology map and CLAUDE.md, ahead of its first release.
 - The tailnet canary runs tier C by default: after tier B it uses a probe-tenant-only admin token
   to promote a fresh proposal (stored active, receipt names the probe admin), reject tier B's
   proposal (so each run retires its residue), and archive the promoted memory under a receipt that

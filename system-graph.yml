@@ -216,11 +216,11 @@ nodes:
     locus: umbrella .github/workflows/system-graph-sync.yml
     note: this file's own fitness function — doc and model cannot drift apart
 
-  - id: code-intel
+  - id: affectest
     kind: repo
     layer: coordination
-    locus: code-intel (jeremylongshore/code-intel)
-    note: "test-selection companion, working name. Not wired to any brain repo yet: each repo still runs its own scripts/check-changed.sh from pre-push until adoption replaces them. No brain dependency; the planned lesson path is v0.2."
+    locus: affectest (jeremylongshore/affectest)
+    note: "test-selection companion (renamed from code-intel 2026-12-22). Not wired to any brain repo yet: each repo still runs its own scripts/check-changed.sh from pre-push until adoption replaces them. No brain dependency; the planned lesson path is v0.2."
 
   # ── schedules: the nightly pipeline ───────────────────────────────────────
   - id: compile-cron
