@@ -7,6 +7,11 @@ carries qmd.
 **Update 2026-12-13:** the team-mode container path passes end to end from both repos' `main`
 branches; see "Re-run 2026-12-13" at the end. It is not yet in a release.
 
+**Update 2026-12-23:** re-run from the npm release (plugin 1.3.0) in four lanes; see "Re-run
+2026-12-23" at the end. Team mode through `docker compose` with the bundled HTTPS proxy passes, as
+does a mixed local-and-team setup. It found five more defects, all fixed on `main`; the npm
+fix ships in plugin 1.3.1.
+
 This is install-kit item 7: stand up a brand-new machine from the public docs alone, keep the
 receipts, and call a shape *supported* only after it passes.
 
@@ -108,3 +113,43 @@ tokens, the govern pass and the review came from the registrar deploy README.
 **Still open:** a plugin release (npm 1.2.0's installer fails, and the `govern` command exists only
 on `main`; the owner decides release timing), and the bare-Linux path. Compile and off-host storage
 were not exercised, for the same reasons as on 2026-12-12.
+
+## Re-run 2026-12-23: from the release, four lanes
+
+**Inputs:** plugin `governed-second-brain@1.3.0` from npm (tag `v1.3.0`), registrar `main`
+`c1313c7` (its last release, v0.8.0, predates the container path), umbrella `main` `d01cefd`,
+compiler `main` `c9a4d7e` and `intentional-cognition-os@1.23.1` from npm. Each lane ran in fresh
+`node:22-bookworm` containers. Only the lane's own scratch directory was mounted. Every lane's
+results were checked against its raw logs by a separate reviewer, which also scanned for secrets
+(none found) and leftover containers (none left).
+
+| Lane | Result |
+|---|---|
+| Team mode, `docker compose` plus `compose.tls.yaml`, on a private Docker network (Caddy's internal CA via `BRAIN_API_TLS=internal`; host ports 80/443 untouched) | **Pass.** HTTPS health `{"status":"healthy",...,"version":"0.8.0"}` (TLS 1.3, verified only with Caddy's CA), unauthenticated `401`, `whoami`, member token, two npm 1.3.0 team clients capture, server govern pass (promoted 1, quarantined 1), `brain-admin candidates approve`, and the member's `brain_search` returns `qmd://` citations for both memories. Team `brain_audit_verify`: no tamper signatures. |
+| Mixed: one local-only client alongside the team | **Pass.** Its own memories are cited; team memories never appear in it, and its memories never appear in team search. |
+| Local only, `npx governed-second-brain@1.3.0 init` | **Works with `--yes`.** `bin/init.mjs` runs, then capture, govern, cited search and audit verify (6 events, 2 anchors). Defects: the documented `bootstrap.cjs govern` crashes (`govern.cjs` missing from the npm package); without a terminal and without `--yes`, `init` exits 0 having built nothing; `TEAMKB_TENANT_ID` was ignored by the installer. |
+| Customer backup to off-host storage: SSH (`rsync`) and an S3-compatible target (`rclone serve s3`; the MinIO image is no longer distributed) | **Works.** The archive lands on both targets with matching sha256, and a fresh host restores the off-host copy with `integrity_check` ok and a cited search. The script refuses customer mode without the customer's own key and storage. Defects: an archive that failed the restore gate was left behind; `origin-secret` and `local.json` were not backed up, so a restored brain rejected pending captures and opened as tenant `local`; the runbook's restore steps assumed our box. |
+| Compile | **Partial.** ICO install, `init`, `ingest --yes`, `audit verify` and `spool emit` pass. The live model call was not made: the permission check refused passing a provider key into the container. The compile-to-govern hand-off failed: local `brain_govern` refused every compiler spool that carries a batch receipt. |
+
+**Fixes:**
+
+| Fix | Where |
+|---|---|
+| `govern.cjs` in the npm package, with a test that packs the repo and loads every entry point; local govern admits compiler spools (import batch repository); full-compile `init` reads the compiler's spool; `init` exits 1 when nothing was built; installer honours `TEAMKB_TENANT_ID` | plugin PR #137, shipping in 1.3.1 |
+| Backup discards an archive that fails the gate on any exit path; archives and restores `origin-secret` and `local.json`; reports only checks that ran; runbook restore works on a plugin-only host | umbrella PR #176 (live nightly run verified 2026-12-23) |
+| Deploy README: health version source, govern pass from a plugin git checkout, compose project name, internal TLS | registrar PR #522 |
+| Compiler quickstart `--yes`; `ico audit verify` does not inspect spools written to the brain's directory | filed, open |
+
+**Which shapes are supported (2026-12-23):**
+
+| Shape | Verdict |
+|---|---|
+| No team mode via `npx` | Supported from plugin 1.3.1 (1.3.0 installs, but its `govern` command fails). |
+| Team mode, container install with bundled HTTPS (internal CA) | Supported from registrar `main`; no registrar release contains it yet. |
+| Both | Supported (same inputs as team mode). |
+| Customer backup with off-host storage (SSH or S3-compatible) | Supported from umbrella `main` after PR #176. |
+| Compile feeding the brain | Not yet proven: the model call was not exercised, and the hand-off fix is in plugin 1.3.1. |
+
+**Still not exercised:** a public ACME certificate on a real domain, the bare-Linux systemd path,
+and a compile with a live provider call.
+
