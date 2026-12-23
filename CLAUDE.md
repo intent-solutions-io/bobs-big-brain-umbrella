@@ -260,7 +260,7 @@ and the correct backup/DR scope are **code-verified** in
   `~/bin/teamkb-backup.sh` captures the full brain in one age-encrypted archive
   (`~/.teamkb/backups/teamkb-full-<UTC>.tar.zst.age`): Tier A (`teamkb.db` + `brain/.ico/state.db`,
   both quiesced via `VACUUM INTO`; `brain/raw/` + `brain/audit/` + `spool/` + `audit/` +
-  `tokens.json`) + Tier B (`brain/wiki/`, `feedback/`); derived dirs skipped. Encrypted to **two**
+  `tokens.json` + `origin-secret` + `local.json`, each when present) + Tier B (`brain/wiki/`, `feedback/`); derived dirs skipped. Encrypted to **two**
   recipients (dev SOPS key + VPS host key); gated on a per-run restore round-trip (both DBs
   `integrity_check` + table-count + exact corpus/receipt/spool/anchor counts + restored-anchor
   verification on tmpfs). **Off-host is live:** every

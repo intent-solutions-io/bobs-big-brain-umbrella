@@ -315,7 +315,7 @@ edges:
   # schedules
   - { from: compile-cron, to: plugin-local-server, kind: invokes, tier: derived, evidence: "crontab 03:30 → teamkb-compile-daily.sh; MCP config → plugin-runtime/governed-brain.cjs (grok/claude agent paths; minimax path has no MCP wiring — shell_exec only)" }
   - { from: compile-cron, to: compile-lock, kind: gates, tier: derived, evidence: "teamkb-compile-daily.sh:226 flock ~/.teamkb/.compile.lock" }
-  - { from: backup-timer, to: write-lock, kind: gates, tier: derived, evidence: "bin/teamkb-backup.sh:137-142 flock ~/.teamkb/.write.lock for the VACUUM INTO quiesce" }
+  - { from: backup-timer, to: write-lock, kind: gates, tier: derived, evidence: "bin/teamkb-backup.sh:289-292 flock ~/.teamkb/.write.lock for the VACUUM INTO quiesce" }
   - { from: backup-timer, to: teamkb-db, kind: reads, tier: derived, evidence: "Tier A: teamkb.db + brain/.ico/state.db quiesced snapshots" }
   - { from: backup-timer, to: brain-raw, kind: reads, tier: derived, evidence: "Tier A staged component" }
   - { from: backup-timer, to: backups, kind: writes, tier: derived, evidence: "age-encrypted archive → rsync VPS (sha256-verified) + rclone R2" }

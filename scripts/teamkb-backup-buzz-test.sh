@@ -70,7 +70,12 @@ make_case() {
   printf 'frozen eval\n' > "$TEAMKB_HOME/eval-anchor/snapshot.tar.zst"
   printf 'machine corpus\n' > "$TEAMKB_HOME/corpus-machine/item.json"
   printf '{"token":"hashed"}\n' > "$TEAMKB_HOME/tokens.json"
+  # Plugin local mode: per-install origin secret (0600) and the recorded tenant.
+  printf 'per-install-hmac-key\n' > "$TEAMKB_HOME/origin-secret"
+  chmod 600 "$TEAMKB_HOME/origin-secret"
+  printf '{ "tenantId": "acme" }\n' > "$TEAMKB_HOME/local.json"
   printf 'age-key\n' > "$CASE/age.key"
+  printf 'some-other-key\n' > "$CASE/wrong-age.key"
 
   cat > "$FAKEBIN/sqlite3" <<'EOF'
 #!/usr/bin/env bash
@@ -103,57 +108,74 @@ if [[ "${FAKE_AGE_MODE:-ok}" == fail && "$*" == *' -d '* ]]; then
 fi
 output=''
 input=''
+identity=''
+decrypt=0
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
     -o) output="${2-}"; shift 2 ;;
-    -i|-r) shift 2 ;;
-    -d) shift ;;
+    -i) identity="${2-}"; shift 2 ;;
+    -r) shift 2 ;;
+    -d) decrypt=1; shift ;;
     *) input="$1"; shift ;;
   esac
 done
 [[ -n "$output" && -n "$input" ]] || exit 8
+# Like real age: a decrypt needs a readable identity file that matches a recipient.
+if [[ "$decrypt" -eq 1 ]]; then
+  if [[ ! -r "$identity" ]]; then
+    echo "age: error: reading \"$identity\": failed to open file" >&2; exit 1
+  fi
+  if [[ "$(cat "$identity")" != age-key ]]; then
+    echo 'age: error: no identity matched any of the recipients' >&2; exit 1
+  fi
+fi
 cp -f -- "$input" "$output"
 EOF
 
+  # tar without zstd (zstd is faked): create and extract for real, so the
+  # restored tree holds exactly what the script archived. FAKE_TAR_MODE then
+  # damages the restored tree to exercise each restore-gate check.
   cat > "$FAKEBIN/tar" <<'EOF'
 #!/usr/bin/env bash
 set -u
 archive=''
 destination=''
 mode=''
+components=()
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
     -cf) mode=create; archive="${2-}"; shift 2 ;;
     -xf) mode=extract; archive="${2-}"; shift 2 ;;
     -C) destination="${2-}"; shift 2 ;;
-    *) shift ;;
+    --zstd) shift ;;
+    *) components+=("$1"); shift ;;
   esac
 done
 if [[ "$mode" == create ]]; then
-  printf 'archive\n' > "$archive"
+  command -p tar -cf "$archive" -C "$destination" "${components[@]}" || exit $?
+  # A plugin capture creating origin-secret after staging (plugin writers take no lock).
+  if [[ "${FAKE_TAR_MODE:-ok}" == late-origin ]]; then
+    printf 'late-key\n' > "${TEAMKB_HOME:?}/origin-secret"
+  fi
   exit 0
 fi
 [[ "$mode" == extract && -f "$archive" && -n "$destination" ]] || exit 8
-mkdir -p "$destination/dbs" "$destination/brain/raw" "$destination/brain/audit" "$destination/audit" \
-  "$destination/eval-anchor" "$destination/corpus-machine"
-: > "$destination/dbs/teamkb.db"
-: > "$destination/dbs/ico-state.db"
-if [[ "${FAKE_TAR_MODE:-ok}" != corrupt ]]; then
-  printf 'source\n' > "$destination/brain/raw/source.md"
-  printf 'receipt\n' > "$destination/brain/audit/log.md"
-  printf '{"anchor":1}\n' > "$destination/audit/anchors.jsonl"
-  printf '{"token":"hashed"}\n' > "$destination/tokens.json"
-  if [[ "${FAKE_TAR_MODE:-ok}" != missing-eval ]]; then
-    printf 'frozen eval\n' > "$destination/eval-anchor/snapshot.tar.zst"
-  fi
-  if [[ "${FAKE_TAR_MODE:-ok}" != missing-corpus ]]; then
-    printf 'machine corpus\n' > "$destination/corpus-machine/item.json"
-  fi
-fi
-if [[ "${FAKE_TAR_MODE:-ok}" == ok ]]; then
-  mkdir -p "$destination/spool"
-  printf 'spool\n' > "$destination/spool/item.jsonl"
-fi
+[[ "${FAKE_TAR_MODE:-ok}" != extract-fail ]] || { echo 'tar: unexpected end of archive' >&2; exit 2; }
+command -p tar -xf "$archive" -C "$destination" || exit 9
+wipe() { [[ ! -d "$destination/$1" ]] || find "$destination/$1" -type f -delete; }
+case "${FAKE_TAR_MODE:-ok}" in
+  corrupt)
+    for d in brain/raw brain/audit audit eval-anchor corpus-machine spool; do wipe "$d"; done
+    rm -f "$destination/tokens.json" "$destination/origin-secret" "$destination/local.json"
+    ;;
+  missing-spool) rm -rf "$destination/spool" ;;
+  missing-eval) wipe eval-anchor ;;
+  missing-corpus) wipe corpus-machine ;;
+  missing-origin) rm -f "$destination/origin-secret" ;;
+  altered-origin) printf 'a-different-key\n' > "$destination/origin-secret" ;;
+  missing-local) rm -f "$destination/local.json" ;;
+esac
+exit 0
 EOF
 
   cat > "$FAKEBIN/rsync" <<'EOF'
@@ -253,6 +275,13 @@ EOF
 exit 0
 EOF
 
+  # Stand-in anchor verifier runtime: exits FAKE_NODE_RC (0 pass, 1 fail, other inconclusive).
+  cat > "$FAKEBIN/node" <<'EOF'
+#!/usr/bin/env bash
+exit "${FAKE_NODE_RC:-0}"
+EOF
+  printf '// stand-in verifier\n' > "$CASE/verify-anchors.mjs"
+
   cat > "$CASE/systemmap.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'systemmap refreshed\n' >> "${SYSTEMMAP_LOG:?}"
@@ -276,7 +305,11 @@ EOF
   TEST_ALERT_CMD=''
   FAKE_ALERT_CMD_RC=0
   TEST_AGE_BIN="$FAKEBIN/age"
+  TEST_AGE_KEY="$CASE/age.key"
   TEST_INTENT_OS_LIVENESS_DIR="$LIVENESS_DIR"
+  # Default: no verifier file, so the anchor re-verify is SKIPPED unless a case opts in.
+  TEST_ANCHOR_VERIFIER="$CASE/no-verifier.mjs"
+  FAKE_NODE_RC=0
 }
 
 run_backup() {
@@ -292,7 +325,7 @@ run_backup() {
     TEAMKB_AGE_RECIPIENT="$TEST_RECIPIENT" \
     TEAMKB_AGE_RECIPIENT_VPS="$TEST_RECIPIENT_VPS" \
     FAKE_AGE_LOG="$CASE/age.log" \
-    SOPS_AGE_KEY_FILE="$CASE/age.key" \
+    SOPS_AGE_KEY_FILE="$TEST_AGE_KEY" \
     AGE_BIN="$TEST_AGE_BIN" \
     TEAMKB_R2_REMOTE="$TEST_R2_REMOTE" \
     TEAMKB_VPS_REMOTE="$TEST_VPS_REMOTE" \
@@ -316,6 +349,8 @@ run_backup() {
     FAKE_RCLONE_LOG="$CASE/rclone.log" \
     FAKE_R2_DIR="$CASE/r2" \
     SYSTEMMAP_LOG="$CASE/systemmap.log" \
+    TEAMKB_ANCHOR_VERIFIER="$TEST_ANCHOR_VERIFIER" \
+    FAKE_NODE_RC="$FAKE_NODE_RC" \
     PATH="$FAKEBIN:$PATH" \
     bash "$SCRIPT"
 }
@@ -335,6 +370,24 @@ assert_contains 'spool(1)' "$LOG_DIR/backup.log" 'canonical spool is counted in 
 assert_contains 'eval-anchor(1)' "$LOG_DIR/backup.log" 'eval anchor is counted in restore proof'
 assert_contains 'corpus-machine(1)' "$LOG_DIR/backup.log" 'corpus machine is counted in restore proof'
 assert_contains 'systemmap refreshed' "$CASE/systemmap.log" 'post-restore system map hook remains'
+# Plugin local mode files travel inside the encrypted archive (the stand-in age
+# leaves it a plain tar, so its contents can be read back here).
+ARCHIVE="$(compgen -G "$BACKUP_DIR/teamkb-full-*.tar.zst.age" | head -n 1)"
+LISTING="$CASE/archive.list"
+tar -tvf "$ARCHIVE" > "$LISTING"
+assert_contains 'origin-secret' "$LISTING" 'origin-secret is archived'
+assert_contains 'local.json' "$LISTING" 'local.json is archived'
+grep -E ' origin-secret$' "$LISTING" | grep -q '^-rw-------' \
+  && pass 'origin-secret keeps mode 0600 in the archive' || fail 'origin-secret keeps mode 0600 in the archive'
+tar -xOf "$ARCHIVE" MANIFEST.txt > "$CASE/manifest.txt"
+assert_contains 'components: dbs/teamkb.db dbs/ico-state.db ' "$CASE/manifest.txt" 'MANIFEST lists the compile DB when it was archived'
+assert_contains 'origin-secret matched, local.json matched' "$LOG_DIR/backup.log" 'restore gate compares origin-secret and local.json'
+assert_contains 'restored anchor re-verify SKIPPED (verifier or node absent)' "$LOG_DIR/backup.log" 'a skipped anchor re-verify is reported as skipped'
+if grep -q 'restored anchor re-verified against restored chain' "$LOG_DIR/backup.log"; then
+  fail 'success line does not claim an anchor re-verify that did not run'
+else
+  pass 'success line does not claim an anchor re-verify that did not run'
+fi
 
 make_case missing-spool
 FAKE_TAR_MODE=missing-spool
@@ -403,6 +456,132 @@ else
 fi
 assert_not_file "$LIVENESS_DIR/teamkb-backup.ok" 'restore failure withholds .ok'
 assert_contains 'restore round-trip failed' "$AF_LOG" 'restore failure is presented through governed dispatch'
+assert_no_archive() { # <label>
+  if compgen -G "$BACKUP_DIR/teamkb-full-*" >/dev/null; then fail "$1"; else pass "$1"; fi
+}
+assert_no_archive 'restore failure discards the archive'
+
+# A wrong identity: the restore gate's decrypt fails. The run must take the
+# normal failure path (archive deleted, reason alerted, non-zero), not leave
+# an archive that never passed the gate.
+make_case wrong-identity
+TEST_AGE_KEY="$CASE/wrong-age.key"
+if run_backup >/dev/null 2>&1; then
+  fail 'a wrong identity fails the run'
+else
+  pass 'a wrong identity fails the run'
+fi
+assert_no_archive 'a wrong identity leaves no unverified archive'
+assert_not_file "$LIVENESS_DIR/teamkb-backup.ok" 'a wrong identity withholds .ok'
+assert_contains 'restore round-trip failed: decrypt_failed' "$AF_LOG" 'a wrong identity is alerted with its reason'
+assert_contains 'no identity matched' "$LOG_DIR/backup.log" "age's own reason is logged"
+
+make_case customer-wrong-identity
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
+TEST_AGE_KEY="$CASE/wrong-age.key" TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh"
+if run_backup >/dev/null 2>&1; then fail 'a customer run with a wrong identity fails'; else pass 'a customer run with a wrong identity fails'; fi
+assert_no_archive 'a customer run with a wrong identity leaves no archive'
+assert_contains 'high|sys-backups|TeamKB full-brain backup failed: restore round-trip failed: decrypt_failed' \
+  "$CASE/alert-cmd.log" 'a customer wrong-identity failure reaches the alert command'
+
+# A missing identity file is caught before the brain is read or encrypted.
+make_case missing-identity
+TEST_AGE_KEY="$CASE/no-such.key"
+if run_backup >/dev/null 2>&1; then fail 'a missing identity file fails the run'; else pass 'a missing identity file fails the run'; fi
+assert_no_archive 'a missing identity file writes no archive'
+assert_not_file "$CASE/age.log" 'a missing identity file encrypts nothing'
+assert_contains 'age identity file not readable' "$AF_LOG" 'a missing identity file is alerted with its reason'
+
+make_case extract-failure
+FAKE_TAR_MODE=extract-fail
+if run_backup >/dev/null 2>&1; then fail 'an extract failure fails the run'; else pass 'an extract failure fails the run'; fi
+assert_no_archive 'an extract failure discards the archive'
+assert_contains 'restore round-trip failed: extract_failed' "$AF_LOG" 'an extract failure is alerted with its reason'
+
+# Plugin local mode files: when the source has them, the restored copy must be
+# the archived one.
+for mode_case in missing-origin:origin_secret_missing altered-origin:origin_secret_mismatch missing-local:local_json_missing; do
+  make_case "${mode_case%%:*}"
+  FAKE_TAR_MODE="${mode_case%%:*}"
+  if run_backup >/dev/null 2>&1; then fail "${mode_case%%:*} fails closed"; else pass "${mode_case%%:*} fails closed"; fi
+  assert_no_archive "${mode_case%%:*} discards the archive"
+  assert_contains "${mode_case#*:}" "$LOG_DIR/backup.log" "${mode_case%%:*} is named in the failure"
+done
+
+# A capture creating origin-secret after staging is not a restore failure: the
+# gate judges the staged copy, and the success line says the file was not archived.
+make_case late-origin
+rm -f "$TEAMKB_HOME/origin-secret"
+FAKE_TAR_MODE=late-origin
+if run_backup >/dev/null 2>&1; then
+  pass 'an origin-secret created after staging does not fail the run'
+else
+  fail 'an origin-secret created after staging does not fail the run'
+fi
+assert_contains 'origin-secret absent' "$LOG_DIR/backup.log" 'an origin-secret created after staging is reported as not archived'
+
+# A symlinked secret is archived as its content and the cleanup's shred never
+# reaches the live file through the link.
+make_case symlinked-secret
+\mv -f "$TEAMKB_HOME/origin-secret" "$CASE/live-origin-secret"
+ln -s "$CASE/live-origin-secret" "$TEAMKB_HOME/origin-secret"
+live_before="$(sha256sum "$CASE/live-origin-secret" | cut -d' ' -f1)"
+if run_backup >/dev/null 2>&1; then pass 'a symlinked origin-secret backs up'; else fail 'a symlinked origin-secret backs up'; fi
+if [ -s "$CASE/live-origin-secret" ] && [ "$(sha256sum "$CASE/live-origin-secret" | cut -d' ' -f1)" = "$live_before" ]; then
+  pass 'the live target of a symlinked origin-secret is untouched'
+else
+  fail 'the live target of a symlinked origin-secret is untouched'
+fi
+
+# Two runs in the same second compute the same archive name: the second must
+# refuse, and must not delete the archive the first one wrote.
+make_case existing-archive
+cat > "$FAKEBIN/date" <<'EOF'
+#!/usr/bin/env bash
+[ "$*" = "-u +%Y%m%dT%H%M%SZ" ] && { echo 20200101T000000Z; exit 0; }
+exec /bin/date "$@"
+EOF
+chmod 700 "$FAKEBIN/date"
+mkdir -p "$BACKUP_DIR"
+printf 'earlier accepted archive\n' > "$BACKUP_DIR/teamkb-full-20200101T000000Z.tar.zst.age"
+if run_backup >/dev/null 2>&1; then fail 'a run whose archive name exists fails'; else pass 'a run whose archive name exists fails'; fi
+if [ "$(\cat "$BACKUP_DIR/teamkb-full-20200101T000000Z.tar.zst.age" 2>/dev/null)" = 'earlier accepted archive' ]; then
+  pass 'the earlier archive with the same name survives'
+else
+  fail 'the earlier archive with the same name survives'
+fi
+\rm -f "$FAKEBIN/date"
+
+# Anchor re-verify outcomes the success line must name exactly.
+make_case anchor-reverify-pass
+TEST_ANCHOR_VERIFIER="$CASE/verify-anchors.mjs" FAKE_NODE_RC=0
+if run_backup >/dev/null 2>&1; then pass 'a passing anchor re-verify completes'; else fail 'a passing anchor re-verify completes'; fi
+assert_contains 'restored anchor re-verified against restored chain' "$LOG_DIR/backup.log" 'a passing anchor re-verify is reported as re-verified'
+
+make_case anchor-reverify-inconclusive
+TEST_ANCHOR_VERIFIER="$CASE/verify-anchors.mjs" FAKE_NODE_RC=2
+if run_backup >/dev/null 2>&1; then pass 'an inconclusive anchor re-verify completes'; else fail 'an inconclusive anchor re-verify completes'; fi
+assert_contains 'restored anchor re-verify INCONCLUSIVE (verifier exit 2)' "$LOG_DIR/backup.log" 'an inconclusive anchor re-verify is reported with its exit code'
+
+make_case anchor-reverify-fail
+TEST_ANCHOR_VERIFIER="$CASE/verify-anchors.mjs" FAKE_NODE_RC=1
+if run_backup >/dev/null 2>&1; then fail 'a failed anchor re-verify fails closed'; else pass 'a failed anchor re-verify fails closed'; fi
+assert_contains 'anchor_reverify_failed' "$LOG_DIR/backup.log" 'a failed anchor re-verify is named'
+assert_no_archive 'a failed anchor re-verify discards the archive'
+
+# EXIT-trap safety net: an unplanned abort after encryption (mkdir of the
+# restore directory fails under set -e) still discards the archive and alerts.
+make_case abort-after-encrypt
+cat > "$FAKEBIN/mkdir" <<'EOF'
+#!/usr/bin/env bash
+for a in "$@"; do [[ "$a" == */restore ]] && exit 1; done
+exec /bin/mkdir "$@"
+EOF
+chmod 700 "$FAKEBIN/mkdir"
+if run_backup >/dev/null 2>&1; then fail 'an abort after encryption is non-zero'; else pass 'an abort after encryption is non-zero'; fi
+assert_no_archive 'an abort after encryption discards the archive'
+assert_not_file "$LIVENESS_DIR/teamkb-backup.ok" 'an abort after encryption writes no .ok'
+assert_contains 'backup stopped before the restore gate passed' "$AF_LOG" 'an abort after encryption is alerted'
 
 make_case dispatch-failure
 DB="$TEAMKB_HOME/missing.db"
@@ -527,6 +706,30 @@ else
 fi
 assert_file "$LIVENESS_DIR/teamkb-backup.ok" 'customer plugin-only run is restore-verified'
 
+# The smallest plugin-only brain: no compile DB, no tokens.json, no origin
+# secret yet, no local.json. The success line and MANIFEST name only what ran.
+make_case customer-minimal
+rm -rf "$TEAMKB_HOME/brain" "$TEAMKB_HOME/tokens.json" "$TEAMKB_HOME/origin-secret" "$TEAMKB_HOME/local.json"
+TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
+if run_backup >/dev/null; then
+  pass 'minimal plugin-only brain backs up and restores'
+else
+  fail 'minimal plugin-only brain backs up and restores'
+fi
+assert_contains 'govern integrity verified (no compile DB, not archived)' "$LOG_DIR/backup.log" 'no compile DB is reported as absent'
+assert_contains 'tokens.json absent, origin-secret absent, local.json absent' "$LOG_DIR/backup.log" 'absent local files are reported as absent'
+if grep -q 'govern+compile integrity verified\|tokens.json present' "$LOG_DIR/backup.log"; then
+  fail 'success line claims no check that did not run'
+else
+  pass 'success line claims no check that did not run'
+fi
+tar -xOf "$(compgen -G "$BACKUP_DIR/teamkb-full-*.tar.zst.age" | head -n 1)" MANIFEST.txt > "$CASE/manifest.txt"
+if grep -q 'ico-state.db' "$CASE/manifest.txt"; then
+  fail 'MANIFEST does not list a compile DB it does not hold'
+else
+  pass 'MANIFEST does not list a compile DB it does not hold'
+fi
+
 make_case customer-two-keys-offhost
 TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS=age1customersecond TEST_VPS_REMOTE='their-host:/backups'
 if run_backup >/dev/null; then
@@ -558,7 +761,7 @@ assert_not_file "$AF_LOG" "customer run never calls this company's alert floor"
 
 make_case customer-refused-alert-command
 TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALERT_CMD="$FAKEBIN/alert-cmd.sh"
-run_backup >/dev/null 2>&1 && fail 'customer run with no destination is refused'
+if run_backup >/dev/null 2>&1; then fail 'customer run with no destination is refused'; else pass 'customer run with no destination is refused'; fi
 assert_contains 'high|sys-backups|TeamKB full-brain backup failed: customer profile: set TEAMKB_R2_REMOTE' \
   "$CASE/alert-cmd.log" 'a refused customer run alerts through the command'
 
