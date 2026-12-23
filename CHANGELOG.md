@@ -8,6 +8,27 @@ engine and plugin repos. Format based on
 
 ## [Unreleased]
 
+### Fixed
+
+- `bin/teamkb-backup.sh`: a restore-gate decrypt or extract failure (for example a
+  `SOPS_AGE_KEY_FILE` that does not match a recipient) now takes the normal failure path: the
+  archive is deleted, the reason (`decrypt_failed` / `extract_failed`) is alerted, and the run exits
+  non-zero. Before, `set -e` ended the run first and left an archive that never passed the gate. A
+  missing or unreadable identity file now stops the run before the brain is read, and the EXIT trap
+  deletes any archive that did not reach the end of the gate, whatever stopped the run.
+- The backup now captures the plugin local mode's `origin-secret` (per-install HMAC key, inside the
+  age-encrypted archive like `tokens.json`) and `local.json` (recorded tenant) when present, and the
+  restore gate requires them back byte-identical. Without them a restored brain rejected the
+  captures pending in `spool/` and opened as tenant `local`.
+- The success line and the MANIFEST `components` list name only what ran and what was archived: an
+  absent compile DB, `tokens.json`, `origin-secret` or `local.json` is reported as absent, and a
+  skipped or inconclusive anchor re-verify is no longer reported as re-verified.
+- Runbook 006's restore procedure runs on a customer host with only the plugin: `age` from `PATH`,
+  `integrity_check` only on databases present in the archive (with a warning that `sqlite3` creates
+  an empty database on a missing path and prints `ok`), writer stop/start steps for hosts without
+  our systemd user unit, compiler trees copied only when present, and `origin-secret` plus
+  `local.json` restored. Found by the 2026-12-23 stranger-install proof.
+
 ### Changed
 
 - The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) v0.1.2

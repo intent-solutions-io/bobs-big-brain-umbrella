@@ -37,11 +37,17 @@ Captured (per `005-AT-ARCH` scope):
   (compile DB, `VACUUM INTO` snapshot) · `brain/raw/` (corpus = source of truth) · `brain/audit/`
   (hash-chained compile receipts) · `spool/` (shared ICO/plugin→INTKB handoff) · `audit/`
   (external anchor log + git witness) · `tokens.json` (secret — protected by the archive's age
-  encryption)
+  encryption) · `origin-secret` (the plugin local mode's per-install HMAC key that signs each
+  capture; a secret, protected the same way) · `local.json` (the brain's recorded tenant). Each is
+  archived only when present: a plugin-only brain has no compile DB and no `brain/raw/` or
+  `brain/audit/`, and `origin-secret` appears with the first capture. Without `origin-secret` a
+  restored brain rejects the captures still pending in `spool/`; without `local.json` it opens as
+  tenant `local`.
 - **Tier B (expensive-derived):** `brain/wiki/` (compiled markdown) · `feedback/` ·
   `eval-anchor/` (frozen eval snapshot + dense prebuilt) · `corpus-machine/`
 - **`MANIFEST.txt`** — timestamp, table counts, corpus/receipt/spool/anchor/eval-root file counts,
-  component list
+  and the list of components this archive actually holds (`dbs/ico-state.db` only when a compile DB
+  was snapshotted)
 
 Deliberately **skipped** (cheaply re-derived from Tier A): `kb-export/`, `qmd-index/`,
 `brain/recall/`, `brain/outputs/`, `brain/tasks/`.
@@ -66,7 +72,7 @@ recipient and no built-in destination**:
 | --- | --- |
 | `TEAMKB_AGE_RECIPIENT` | Required. The operator's own age recipient. |
 | `TEAMKB_AGE_RECIPIENT_VPS` | Optional second recipient, for a second machine that may restore. |
-| `SOPS_AGE_KEY_FILE` | The identity file matching a recipient. The per-run restore check decrypts with it, so a wrong key fails the run. |
+| `SOPS_AGE_KEY_FILE` | The identity file matching a recipient. The per-run restore check decrypts with it. A missing or unreadable file stops the run before the brain is read; a key that does not match fails the restore gate, which deletes the archive and alerts. |
 | `TEAMKB_VPS_REMOTE` / `TEAMKB_R2_REMOTE` | The operator's own off-host storage (`ssh-alias:dir`, rclone `remote:path`). At least one, unless the next row is set. |
 | `TEAMKB_BACKUP_ALLOW_LOCAL_ONLY=1` | Accepts a backup that never leaves the machine. |
 | `TEAMKB_BACKUP_LIVENESS_DIR` | Optional. Where the `.beat` / `.ok` / `.skipped` markers go. Default `~/.local/state/teamkb-backup/liveness`. |
@@ -90,53 +96,101 @@ ok. Off-host storage was not exercised there.
 ## Acceptance gate (runs every backup)
 
 A backup is **kept only if it provably restores**. After encrypting, the script decrypts +
-extracts onto tmpfs and asserts: both DBs `PRAGMA integrity_check = ok` **and** their
-`sqlite_master` table counts match the pre-encryption snapshot; `brain/raw/` and `brain/audit/`
-restore with the recorded file counts; `spool/` and top-level `audit/` restore with their exact
-recorded file counts; `audit/anchors.jsonl` is non-empty and re-verifies against the restored govern
+extracts onto tmpfs and asserts: the govern DB (and the compile DB, when one was snapshotted)
+`PRAGMA integrity_check = ok` **and** their `sqlite_master` table counts match the pre-encryption
+snapshot; `brain/raw/` and `brain/audit/` restore with the recorded file counts; `spool/` and
+top-level `audit/` restore with their exact recorded file counts; `audit/anchors.jsonl` is non-empty
+and, when the standalone verifier and `node` are available, re-verifies against the restored govern
 DB; `eval-anchor/` and `corpus-machine/` restore with their exact file counts when present;
-`tokens.json` is present. Any failure → the archive is deleted (an unrestorable backup is worse than
-a missing one) and the run exits non-zero.
+`tokens.json` is present when the source has it; `origin-secret` and `local.json`, when the source
+has them, restore byte-identical to what was archived. Any failure, including a decrypt that the
+identity cannot open or an extract that fails, → the archive is deleted (an unrestorable backup is
+worse than a missing one), the reason is alerted, and the run exits non-zero. An archive that never
+reached the end of the gate is also deleted when the run stops for any other reason.
+
+The success line names only the checks that ran: a missing compile DB, `tokens.json`,
+`origin-secret` or `local.json` is logged as absent, and a skipped or inconclusive anchor
+re-verify is logged as such, never as re-verified.
 The local archive remains available when an off-host push is degraded; that degradation is logged
 and sent through `sys-backups`, while `.ok` continues to mean only that the local restore gate
 passed.
 
 ## Restore procedure (disaster recovery)
 
-From the encrypted artifact alone (works with either private key):
+From the encrypted artifact alone (works with any private key matching a recipient). The steps run
+on our box and on a customer host that runs only the plugin: every step that touches a part of the
+brain checks the archive first, because a plugin-only brain has no compile DB, no `brain/raw/`, no
+`brain/audit/`, and may have no `tokens.json`.
+
+Prerequisites on the restore host: `age`, `zstd`, `tar`, `sqlite3`, and `node` for the anchor
+check (step 5). `age` is whatever is on `PATH`; this company's hosts also keep a copy at `~/bin/age`.
 
 ```bash
 ENC=$(/usr/bin/ls -1t ~/.teamkb/backups/teamkb-full-*.tar.zst.age | head -1)   # or the off-host copy
-KEY=~/.config/sops/age/keys.txt            # on the VPS: /etc/intentsolutions/age.key
+KEY=~/.config/sops/age/keys.txt   # our dev box; our VPS: /etc/intentsolutions/age.key; customer: your SOPS_AGE_KEY_FILE
+R=/tmp/teamkb-restore
 
 # 1. decrypt + extract to a staging dir
-mkdir -p /tmp/teamkb-restore
-~/bin/age -d -i "$KEY" -o /tmp/teamkb-restore/b.tar.zst "$ENC"
-tar --zstd -xf /tmp/teamkb-restore/b.tar.zst -C /tmp/teamkb-restore
-cat /tmp/teamkb-restore/MANIFEST.txt        # sanity: table/file counts
+mkdir -p "$R" && chmod 700 "$R"
+age -d -i "$KEY" -o "$R/b.tar.zst" "$ENC"
+tar --zstd -xf "$R/b.tar.zst" -C "$R"
+cat "$R/MANIFEST.txt"             # sanity: table/file counts and the components this archive holds
 
-# 2. verify before trusting
-sqlite3 /tmp/teamkb-restore/dbs/teamkb.db   'PRAGMA integrity_check;'   # expect: ok
-sqlite3 /tmp/teamkb-restore/dbs/ico-state.db 'PRAGMA integrity_check;'  # expect: ok
+# 2. verify before trusting. Check only databases that exist in the archive:
+#    sqlite3 on a path that does not exist CREATES an empty database there and still prints
+#    "ok", which proves nothing.
+for db in "$R/dbs/teamkb.db" "$R/dbs/ico-state.db"; do
+  if [ -f "$db" ]; then
+    printf '%s: %s\n' "$db" "$(sqlite3 "$db" 'PRAGMA integrity_check;')"   # expect: ok
+  else
+    printf '%s: not in this archive\n' "$db"
+  fi
+done
+```
 
-# 3. stop the live writer, swap the brain into place, restart
-systemctl --user stop teamkb-brain-api
+**3. Stop every writer.** Nothing may write to `~/.teamkb` during the swap.
+
+- *Our dev box:* `systemctl --user stop teamkb-brain-api`.
+- *A customer host running only the plugin:* there is no service. Quit every Claude Code (or other
+  MCP host) session that has the plugin loaded, and any job of yours that writes to the brain, such
+  as a scheduled backup.
+
+**4. Swap the brain into place.**
+
+```bash
 mv ~/.teamkb ~/.teamkb.bak-$(date -u +%Y%m%dT%H%M%SZ)
-mkdir -p ~/.teamkb/brain/.ico
-cp /tmp/teamkb-restore/dbs/teamkb.db        ~/.teamkb/teamkb.db
-cp /tmp/teamkb-restore/dbs/ico-state.db     ~/.teamkb/brain/.ico/state.db
-cp -a /tmp/teamkb-restore/brain/raw         ~/.teamkb/brain/raw
-cp -a /tmp/teamkb-restore/brain/audit       ~/.teamkb/brain/audit
-cp -a /tmp/teamkb-restore/spool             ~/.teamkb/spool
-cp -a /tmp/teamkb-restore/audit             ~/.teamkb/audit
-cp -a /tmp/teamkb-restore/brain/wiki        ~/.teamkb/brain/wiki    2>/dev/null || true
-cp /tmp/teamkb-restore/tokens.json          ~/.teamkb/tokens.json && chmod 600 ~/.teamkb/tokens.json
-systemctl --user start teamkb-brain-api
+mkdir -p ~/.teamkb && chmod 700 ~/.teamkb
+cp "$R/dbs/teamkb.db" ~/.teamkb/teamkb.db
+if [ -f "$R/dbs/ico-state.db" ]; then
+  mkdir -p ~/.teamkb/brain/.ico && cp "$R/dbs/ico-state.db" ~/.teamkb/brain/.ico/state.db
+fi
+# Every tree and file below is copied only when the archive holds it (compiler trees are
+# absent on a plugin-only brain).
+for p in brain/raw brain/audit brain/wiki spool audit feedback eval-anchor corpus-machine local.json; do
+  [ -e "$R/$p" ] || continue
+  mkdir -p "$(dirname ~/.teamkb/"$p")"
+  cp -a "$R/$p" ~/.teamkb/"$p"
+done
+# Secrets: keep them owner-only.
+for f in tokens.json origin-secret; do
+  [ -e "$R/$f" ] || continue
+  cp "$R/$f" ~/.teamkb/"$f" && chmod 600 ~/.teamkb/"$f"
+done
+```
 
-# 4. prove the receipts chain survived (the whole point of the brand)
+Restart the writers: on our dev box `systemctl --user start teamkb-brain-api`; on a customer host,
+start the Claude Code sessions again.
+
+```bash
+# 5. prove the receipts chain survived (the whole point of the brand)
 #    in qmd-team-intent-kb: curator-cli verify-audit-chain --db ~/.teamkb/teamkb.db
-#    in bobs-big-brain-plugin: node scripts/verify-anchors.mjs \
+#    in bobs-big-brain-plugin (or its npm package's scripts/): node scripts/verify-anchors.mjs \
 #      --anchors ~/.teamkb/audit/anchors.jsonl --db ~/.teamkb/teamkb.db
+#    then in a plugin session: brain_status should report your tenant from local.json
+#    (tenantSource "local.json", not "default"), and brain_audit_verify should pass.
+
+# 6. remove the plaintext staging copy
+rm -rf "$R"
 ```
 
 The derived dirs (`kb-export/`, `qmd-index/`) are intentionally absent after a restore — rebuild

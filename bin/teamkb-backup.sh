@@ -17,6 +17,11 @@
 #     audit/                    external anchor log (anchors.jsonl + .git) -> archived  [receipts trust root, R4/e06.11]
 #     spool/                    ICO->INTKB queue -> archived
 #     tokens.json               SECRET           -> archived (whole archive is age-encrypted)
+#     origin-secret             SECRET           -> archived: plugin local mode's per-install
+#                                                   HMAC key; without it pending spool captures
+#                                                   are rejected after a restore
+#     local.json                recorded tenant  -> archived: without it a restored brain opens
+#                                                   as tenant "local"
 #   Tier B — expensive-derived, cheaper to restore than recompute:
 #     brain/wiki/               compiled markdown
 #     feedback/
@@ -128,7 +133,9 @@ LIVENESS_SKIPPED="$LIVENESS_DIR/teamkb-backup.skipped"
 # Tier-A/B paths, RELATIVE to $TEAMKB_HOME. Only those that exist are archived.
 # `audit` = the top-level external anchor log (anchors.jsonl + its .git) — the
 # receipts trust root (R4/e06.11); DISTINCT from brain/audit (the ICO receipts).
-TIER_A_PATHS=(brain/raw brain/audit spool tokens.json audit)
+# `origin-secret` + `local.json` belong to the plugin's local mode (src/local-server.ts,
+# src/local-config.ts): the per-install key that signs captures, and the recorded tenant.
+TIER_A_PATHS=(brain/raw brain/audit spool tokens.json audit origin-secret local.json)
 TIER_B_PATHS=(brain/wiki feedback eval-anchor corpus-machine)
 
 mkdir -p "$BACKUP_DIR" "$LOGDIR"
@@ -144,6 +151,9 @@ FAILURE_ALERT_ATTEMPTED=0
 RUN_ACCEPTED=0
 RUN_SKIPPED=0
 FAILURE_REASON=""
+# Set just before encryption. Until the restore gate accepts the run, the
+# archive at $enc is unverified, and the EXIT trap deletes it on any exit.
+ENC_WRITTEN=0
 
 write_marker() {
   local path="$1"
@@ -192,6 +202,14 @@ dispatch_alert() {
 _backup_on_exit() {
   local rc=$?
   rm -rf "${work:-}" "${shm:-}" 2>/dev/null || true
+  # An archive that never passed the restore gate must not survive the run,
+  # whatever stopped it (a set -e abort included). The runbook promises this.
+  if [ "$ENC_WRITTEN" -eq 1 ] && [ "$RUN_ACCEPTED" -ne 1 ] && [ -e "${enc:-}" ]; then
+    rm -f "$enc" 2>/dev/null || true
+    [ "$rc" -ne 0 ] || rc=1
+    [ -n "$FAILURE_REASON" ] || FAILURE_REASON="backup stopped before the restore gate passed (rc=$rc)"
+    log "discarded the unverified archive $enc"
+  fi
   mkdir -p "$LIVENESS_DIR" 2>/dev/null || {
     FAILURE_REASON="liveness directory unavailable: $LIVENESS_DIR"
     rc=1
@@ -274,6 +292,13 @@ fi
 
 [ -f "$DB" ] || { FAILURE_REASON="govern DB not found"; log "FATAL: govern DB not found: $DB"; exit 1; }
 [ -x "$AGE_BIN" ] || { FAILURE_REASON="age binary not found or executable"; log "FATAL: age binary not found/executable: $AGE_BIN"; exit 1; }
+if [ ! -r "$AGE_KEY" ]; then
+  # The restore gate decrypts with this identity. Without it every run would
+  # snapshot and encrypt the brain only to fail the gate, so stop here instead.
+  FAILURE_REASON="age identity file not readable (SOPS_AGE_KEY_FILE)"
+  log "FATAL: age identity file not readable: $AGE_KEY (set SOPS_AGE_KEY_FILE to the key matching a recipient)"
+  exit 1
+fi
 if ! command -v sqlite3 >/dev/null; then
   FAILURE_REASON="sqlite3 not on PATH"
   log "FATAL: sqlite3 not on PATH"
@@ -304,11 +329,13 @@ gov_ic="$(sqlite3 "$stage/dbs/teamkb.db" 'PRAGMA integrity_check;')"
 gov_tables="$(sqlite3 "$stage/dbs/teamkb.db" "SELECT count(*) FROM sqlite_master WHERE type='table';")"
 
 ico_tables="-"
+db_components=(dbs/teamkb.db)
 if [ -f "$ICO_DB" ]; then
   sqlite3 "$ICO_DB" "VACUUM INTO '$stage/dbs/ico-state.db'"
   ico_ic="$(sqlite3 "$stage/dbs/ico-state.db" 'PRAGMA integrity_check;')"
   [ "$ico_ic" = "ok" ] || { FAILURE_REASON="compile DB integrity_check failed"; log "FATAL: compile DB integrity_check: $ico_ic"; exit 1; }
   ico_tables="$(sqlite3 "$stage/dbs/ico-state.db" "SELECT count(*) FROM sqlite_master WHERE type='table';")"
+  db_components+=(dbs/ico-state.db)
 else
   log "WARN: compile DB not found at $ICO_DB — backing up govern DB + corpus only"
 fi
@@ -363,7 +390,8 @@ corpus_machine_files="$( [ -d "$stage/corpus-machine" ] && find "$stage/corpus-m
   echo "corpus_machine_files: $corpus_machine_files"
   echo "tierA: ${TIER_A_PATHS[*]}"
   echo "tierB: ${TIER_B_PATHS[*]}"
-  echo "components: dbs/teamkb.db dbs/ico-state.db ${present[*]}"
+  # Only what this archive actually holds: no compile DB line when none was snapshotted.
+  echo "components: ${db_components[*]} ${present[*]}"
   echo "note: tier paths snapshotted under writer lock before tar"
 } > "$stage/MANIFEST.txt"
 
@@ -373,16 +401,31 @@ tar --zstd -cf "$arc" \
 log "archived: dbs + [${present[*]}] -> $(du -h "$arc" | cut -f1)"
 
 # 5. encrypt to every configured recipient, then shred the plaintext archive + staged DBs
+ENC_WRITTEN=1
 "$AGE_BIN" "${AGE_RECIPIENT_ARGS[@]}" -o "$enc" "$arc"
 shred -u "$arc" 2>/dev/null || rm -f "$arc"
 rm -rf "$stage/dbs"
 log "encrypted ($((${#AGE_RECIPIENT_ARGS[@]} / 2)) recipient(s)) -> $enc ($(du -h "$enc" | cut -f1))"
 
 # 6. restore round-trip on tmpfs: decrypt + extract + verify BOTH DBs + Tier-A presence
+# Every gate failure goes through discard_unverified: archive deleted, reason
+# recorded for the alert, non-zero exit. A failed decrypt or extract must not
+# take the set -e shortcut out of the script with the archive still on disk.
+discard_unverified() {
+  FAILURE_REASON="restore round-trip failed: $1"
+  log "FATAL: restore round-trip FAILED — $1 — discarding unrestorable backup"
+  rm -f "$enc"
+  exit 1
+}
 rdir="$shm/restore"
 mkdir -p "$rdir"
-"$AGE_BIN" -d -i "$AGE_KEY" -o "$shm/restore.tar.zst" "$enc"
-tar --zstd -xf "$shm/restore.tar.zst" -C "$rdir"
+if ! age_err="$("$AGE_BIN" -d -i "$AGE_KEY" -o "$shm/restore.tar.zst" "$enc" 2>&1)"; then
+  log "decrypt: $(printf '%s' "$age_err" | head -n 1 | cut -c1-200)"
+  discard_unverified "decrypt_failed (the identity in SOPS_AGE_KEY_FILE does not open the archive)"
+fi
+if ! tar --zstd -xf "$shm/restore.tar.zst" -C "$rdir"; then
+  discard_unverified "extract_failed"
+fi
 
 fail=""
 rgov_ic="$(sqlite3 "$rdir/dbs/teamkb.db" 'PRAGMA integrity_check;' 2>/dev/null || echo MISSING)"
@@ -409,6 +452,14 @@ compile_tree_required() { [ "$PROFILE" != customer ] || [ -d "$TEAMKB_HOME/brain
 # silently drops it would lose all external tamper-evidence.
 { [ ! -d "$TEAMKB_HOME/audit" ] || { [ -s "$rdir/audit/anchors.jsonl" ] && [ "$(find "$rdir/audit" -type f | wc -l)" = "$anchor_files" ]; }; } || fail="$fail anchor_missing"
 { [ ! -e "$TEAMKB_HOME/tokens.json" ] || [ -f "$rdir/tokens.json" ]; } || fail="$fail tokens_missing"
+# Plugin local mode: the per-install origin secret and the recorded tenant. When
+# the source has them, the restored copy must be byte-identical to what was
+# archived; a different secret rejects every pending capture, a missing
+# local.json reopens the brain as tenant "local".
+for f in origin-secret local.json; do
+  [ -e "$TEAMKB_HOME/$f" ] || continue
+  { [ -s "$rdir/$f" ] && cmp -s "$stage/$f" "$rdir/$f"; } || fail="$fail ${f//[.-]/_}_missing"
+done
 # Tier-B eval reproducibility roots: when present on the source host, a
 # brain-scoped restore must carry every file. The frozen eval snapshot cannot be
 # reconstructed after the corpus advances; corpus-machine is expensive derived
@@ -425,18 +476,22 @@ compile_tree_required() { [ "$PROFILE" != customer ] || [ -d "$TEAMKB_HOME/brain
 # the restored audit repo has no remote) is fine. Absent verifier / node → NOTE, not fail
 # (the presence gate above still stands, and a backup must not hard-fail on optional tooling).
 ANCHOR_VERIFIER="${TEAMKB_ANCHOR_VERIFIER:-$HOME/000-projects/bobs-big-brain-plugin/scripts/verify-anchors.mjs}"
+anchor_check="no anchor log on the source, re-verify not applicable"
 if [ -d "$TEAMKB_HOME/audit" ] && [ -s "$rdir/audit/anchors.jsonl" ]; then
+  anchor_check="restored anchor re-verify SKIPPED (verifier or node absent)"
   if [ -f "$ANCHOR_VERIFIER" ] && command -v node >/dev/null 2>&1; then
     # if/else (not `A && B || C`) so the verifier's exit is evaluated as the `if`
     # condition — safe under `set -e`, and $? in the else branch is the verifier's.
     if node "$ANCHOR_VERIFIER" --anchors "$rdir/audit/anchors.jsonl" --db "$rdir/dbs/teamkb.db" >/dev/null 2>&1; then
       : # exit 0 = PASS/WARN — the restored anchor re-verifies against the restored chain
+      anchor_check="restored anchor re-verified against restored chain"
     else
       vrc=$?
       if [ "$vrc" = "1" ]; then
         fail="$fail anchor_reverify_failed"
       else
         log "NOTE: restored-anchor re-verify inconclusive (verifier exit $vrc) — presence gate still enforced"
+        anchor_check="restored anchor re-verify INCONCLUSIVE (verifier exit $vrc)"
       fi
     fi
   else
@@ -444,13 +499,12 @@ if [ -d "$TEAMKB_HOME/audit" ] && [ -s "$rdir/audit/anchors.jsonl" ]; then
   fi
 fi
 
-if [ -n "$fail" ]; then
-  FAILURE_REASON="restore round-trip failed:${fail}"
-  log "FATAL: restore round-trip FAILED —$fail — discarding unrestorable backup"
-  rm -f "$enc"
-  exit 1
-fi
-log "restore round-trip OK: govern+compile integrity verified, corpus($raw_files)/audit($audit_files)/spool($spool_files)/anchor($anchor_files)/eval-anchor($eval_anchor_files)/corpus-machine($corpus_machine_files)/tokens present on tmpfs, restored anchor re-verified against restored chain"
+[ -z "$fail" ] || discard_unverified "${fail# }"
+# Report only the checks that ran: an absent compile DB, tokens.json, origin
+# secret or local.json, and a skipped anchor re-verify, are named as such.
+if [ "$ico_tables" != "-" ]; then db_check="govern+compile integrity verified"; else db_check="govern integrity verified (no compile DB, not archived)"; fi
+present_check() { if [ -e "$TEAMKB_HOME/$1" ]; then printf '%s %s' "$1" "$2"; else printf '%s absent' "$1"; fi; }
+log "restore round-trip OK: $db_check, corpus($raw_files)/audit($audit_files)/spool($spool_files)/anchor($anchor_files)/eval-anchor($eval_anchor_files)/corpus-machine($corpus_machine_files) restored on tmpfs, $(present_check tokens.json present), $(present_check origin-secret matched), $(present_check local.json matched), $anchor_check"
 RUN_ACCEPTED=1
 
 # 5b. refresh the umbrella system map's live-stats block now that the brain is
