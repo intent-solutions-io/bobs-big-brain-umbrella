@@ -55,7 +55,12 @@
 # Key custody: the .age files decrypt with EITHER
 #   - the dev-box age key  ~/.config/sops/age/keys.txt   (recipient age1me3v…), or
 #   - the VPS host age key  /etc/intentsolutions/age.key  (recipient age1csyjr…).
-# Plaintext is never written to durable disk; decrypt happens only on /dev/shm.
+# Plaintext staging: the staged copy and the plaintext archive are built in a
+# temporary directory under TMPDIR (normally /tmp, which can be durable disk);
+# the archive is shredded right after encryption, the staged secrets
+# (tokens.json, origin-secret) are shredded at exit, and the rest is removed.
+# shred is best effort on journaling or copy-on-write filesystems. The restore
+# test decrypts onto /dev/shm when it exists.
 #
 # Install profile (TEAMKB_BACKUP_PROFILE): the recipients and destinations named
 #   above are this company's and apply only to the default "intent-solutions"
@@ -201,6 +206,10 @@ dispatch_alert() {
 
 _backup_on_exit() {
   local rc=$?
+  local sf
+  for sf in tokens.json origin-secret; do
+    [ -z "${work:-}" ] || [ ! -f "$work/stage/$sf" ] || shred -u "$work/stage/$sf" 2>/dev/null || true
+  done
   rm -rf "${work:-}" "${shm:-}" 2>/dev/null || true
   # An archive that never passed the restore gate must not survive the run,
   # whatever stopped it (a set -e abort included). The runbook promises this.
@@ -307,6 +316,11 @@ fi
 if ! command -v zstd >/dev/null; then
   FAILURE_REASON="zstd not on PATH"
   log "FATAL: zstd not on PATH"
+  exit 1
+fi
+if ! command -v cmp >/dev/null; then
+  FAILURE_REASON="cmp not on PATH"
+  log "FATAL: cmp not on PATH (diffutils); the restore gate compares secret files byte for byte"
   exit 1
 fi
 
@@ -451,14 +465,21 @@ compile_tree_required() { [ "$PROFILE" != customer ] || [ -d "$TEAMKB_HOME/brain
 # source it MUST restore non-empty with a matching file count — a restore that
 # silently drops it would lose all external tamper-evidence.
 { [ ! -d "$TEAMKB_HOME/audit" ] || { [ -s "$rdir/audit/anchors.jsonl" ] && [ "$(find "$rdir/audit" -type f | wc -l)" = "$anchor_files" ]; }; } || fail="$fail anchor_missing"
-{ [ ! -e "$TEAMKB_HOME/tokens.json" ] || [ -f "$rdir/tokens.json" ]; } || fail="$fail tokens_missing"
+# These files are judged against the staged copy, not the live source: plugin
+# writers do not take .write.lock and create origin-secret lazily, so the live
+# tree can gain (or lose) a file between staging and this gate.
+{ [ ! -e "$stage/tokens.json" ] || [ -f "$rdir/tokens.json" ]; } || fail="$fail tokens_missing"
 # Plugin local mode: the per-install origin secret and the recorded tenant. When
 # the source has them, the restored copy must be byte-identical to what was
 # archived; a different secret rejects every pending capture, a missing
 # local.json reopens the brain as tenant "local".
 for f in origin-secret local.json; do
-  [ -e "$TEAMKB_HOME/$f" ] || continue
-  { [ -s "$rdir/$f" ] && cmp -s "$stage/$f" "$rdir/$f"; } || fail="$fail ${f//[.-]/_}_missing"
+  [ -e "$stage/$f" ] || continue
+  if [ ! -s "$rdir/$f" ]; then
+    fail="$fail ${f//[.-]/_}_missing"
+  elif ! cmp -s "$stage/$f" "$rdir/$f"; then
+    fail="$fail ${f//[.-]/_}_mismatch"
+  fi
 done
 # Tier-B eval reproducibility roots: when present on the source host, a
 # brain-scoped restore must carry every file. The frozen eval snapshot cannot be
@@ -503,7 +524,7 @@ fi
 # Report only the checks that ran: an absent compile DB, tokens.json, origin
 # secret or local.json, and a skipped anchor re-verify, are named as such.
 if [ "$ico_tables" != "-" ]; then db_check="govern+compile integrity verified"; else db_check="govern integrity verified (no compile DB, not archived)"; fi
-present_check() { if [ -e "$TEAMKB_HOME/$1" ]; then printf '%s %s' "$1" "$2"; else printf '%s absent' "$1"; fi; }
+present_check() { if [ -e "$stage/$1" ]; then printf '%s %s' "$1" "$2"; else printf '%s absent' "$1"; fi; }
 log "restore round-trip OK: $db_check, corpus($raw_files)/audit($audit_files)/spool($spool_files)/anchor($anchor_files)/eval-anchor($eval_anchor_files)/corpus-machine($corpus_machine_files) restored on tmpfs, $(present_check tokens.json present), $(present_check origin-secret matched), $(present_check local.json matched), $anchor_check"
 RUN_ACCEPTED=1
 

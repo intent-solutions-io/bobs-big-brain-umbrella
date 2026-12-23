@@ -40,7 +40,9 @@ Captured (per `005-AT-ARCH` scope):
   encryption) · `origin-secret` (the plugin local mode's per-install HMAC key that signs each
   capture; a secret, protected the same way) · `local.json` (the brain's recorded tenant). Each is
   archived only when present: a plugin-only brain has no compile DB and no `brain/raw/` or
-  `brain/audit/`, and `origin-secret` appears with the first capture. Without `origin-secret` a
+  `brain/audit/`, and `origin-secret` is created by the first capture or govern run. A host
+  that supplies the secret through `TEAMKB_ORIGIN_SECRET` may have no file; the backup carries
+  only the file, so keep that value in your own secret store. Without `origin-secret` a
   restored brain rejects the captures still pending in `spool/`; without `local.json` it opens as
   tenant `local`.
 - **Tier B (expensive-derived):** `brain/wiki/` (compiled markdown) · `feedback/` ·
@@ -59,8 +61,11 @@ The archive is `age`-encrypted to **two recipients**, so it restores even if the
 - dev-box SOPS key — `~/.config/sops/age/keys.txt` → recipient `age1me3v…`
 - VPS host key — `/etc/intentsolutions/age.key` (root) → recipient `age1csyjr…`
 
-Either private key decrypts any archive. Plaintext is never written to durable disk — the
-in-script restore test decrypts only onto `/dev/shm` (tmpfs).
+Either private key decrypts any archive. The script builds its plaintext staging copy and archive
+under `TMPDIR` (normally `/tmp`, which can be durable disk): the archive is shredded right after
+encryption, the staged `tokens.json` and `origin-secret` are shredded at exit, and the rest is
+removed. `shred` is best effort on journaling or copy-on-write filesystems. The in-script restore
+test decrypts onto `/dev/shm` (tmpfs) when it exists.
 
 ## On an install that is not ours
 
@@ -128,7 +133,9 @@ check (step 5). `age` is whatever is on `PATH`; this company's hosts also keep a
 ```bash
 ENC=$(/usr/bin/ls -1t ~/.teamkb/backups/teamkb-full-*.tar.zst.age | head -1)   # or the off-host copy
 KEY=~/.config/sops/age/keys.txt   # our dev box; our VPS: /etc/intentsolutions/age.key; customer: your SOPS_AGE_KEY_FILE
-R=/tmp/teamkb-restore
+R=/dev/shm/teamkb-restore   # tmpfs keeps plaintext off disk; use a private dir on disk only if it lacks room
+# These steps assume the brain lives at ~/.teamkb. If you set TEAMKB_HOME or TEAMKB_BASE_PATH,
+# use that directory everywhere ~/.teamkb appears below.
 
 # 1. decrypt + extract to a staging dir
 mkdir -p "$R" && chmod 700 "$R"
@@ -187,7 +194,8 @@ start the Claude Code sessions again.
 #    in bobs-big-brain-plugin (or its npm package's scripts/): node scripts/verify-anchors.mjs \
 #      --anchors ~/.teamkb/audit/anchors.jsonl --db ~/.teamkb/teamkb.db
 #    then in a plugin session: brain_status should report your tenant from local.json
-#    (tenantSource "local.json", not "default"), and brain_audit_verify should pass.
+#    (tenantSource "local.json", not "default"; it reads "env" when TEAMKB_TENANT_ID is set),
+#    and brain_audit_verify should pass.
 
 # 6. remove the plaintext staging copy
 rm -rf "$R"

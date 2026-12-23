@@ -28,6 +28,14 @@ engine and plugin repos. Format based on
   an empty database on a missing path and prints `ok`), writer stop/start steps for hosts without
   our systemd user unit, compiler trees copied only when present, and `origin-secret` plus
   `local.json` restored. Found by the 2026-12-23 stranger-install proof.
+- The restore gate judges `tokens.json`, `origin-secret` and `local.json` against the staged copy,
+  not the live tree, so a plugin capture that creates `origin-secret` mid-run no longer fails a good
+  backup. A restored file that differs is reported as `*_mismatch`, not `*_missing`, and a host
+  without `cmp` is refused up front. Staged `tokens.json` and `origin-secret` are shredded at exit,
+  and the script header and runbook no longer claim plaintext never touches durable disk (staging
+  is under `TMPDIR`); the runbook restores through `/dev/shm` and covers a custom `TEAMKB_HOME`,
+  `TEAMKB_ORIGIN_SECRET` and `TEAMKB_TENANT_ID`. 005-AT-ARCH and CLAUDE.md list the new Tier-A
+  files.
 
 ### Changed
 
