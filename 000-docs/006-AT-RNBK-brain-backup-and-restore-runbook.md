@@ -133,12 +133,14 @@ check (step 5). `age` is whatever is on `PATH`; this company's hosts also keep a
 ```bash
 ENC=$(/usr/bin/ls -1t ~/.teamkb/backups/teamkb-full-*.tar.zst.age | head -1)   # or the off-host copy
 KEY=~/.config/sops/age/keys.txt   # our dev box; our VPS: /etc/intentsolutions/age.key; customer: your SOPS_AGE_KEY_FILE
-R=/dev/shm/teamkb-restore   # tmpfs keeps plaintext off disk; use a private dir on disk only if it lacks room
+# A fresh, empty staging dir for every restore: leftovers from an interrupted earlier restore would
+# otherwise be copied in step 3 (for example an older archive's local.json or origin-secret).
+R="$(mktemp -d -p /dev/shm teamkb-restore.XXXXXX)"   # tmpfs keeps plaintext off disk; use mktemp -d on a private disk dir only if it lacks room
 # These steps assume the brain lives at ~/.teamkb. If you set TEAMKB_HOME or TEAMKB_BASE_PATH,
 # use that directory everywhere ~/.teamkb appears below.
 
 # 1. decrypt + extract to a staging dir
-mkdir -p "$R" && chmod 700 "$R"
+chmod 700 "$R"
 age -d -i "$KEY" -o "$R/b.tar.zst" "$ENC"
 tar --zstd -xf "$R/b.tar.zst" -C "$R"
 cat "$R/MANIFEST.txt"             # sanity: table/file counts and the components this archive holds

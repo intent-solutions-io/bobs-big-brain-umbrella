@@ -208,7 +208,9 @@ _backup_on_exit() {
   local rc=$?
   local sf
   for sf in tokens.json origin-secret; do
-    [ -z "${work:-}" ] || [ ! -f "$work/stage/$sf" ] || shred -u "$work/stage/$sf" 2>/dev/null || true
+    # Never shred through a symlink: shred follows it and would destroy the live secret.
+    # Staging dereferences links, so a staged link should not exist; refuse it anyway.
+    [ -z "${work:-}" ] || [ -L "$work/stage/$sf" ] || [ ! -f "$work/stage/$sf" ] || shred -u "$work/stage/$sf" 2>/dev/null || true
   done
   rm -rf "${work:-}" "${shm:-}" 2>/dev/null || true
   # An archive that never passed the restore gate must not survive the run,
@@ -376,7 +378,10 @@ for p in "${present[@]}"; do
       cp -a "$TEAMKB_HOME/$p" "$dest"
     fi
   else
-    cp -a "$TEAMKB_HOME/$p" "$dest"
+    # Files (tokens.json, origin-secret, local.json) are staged as independent regular
+    # copies: -L dereferences a symlink, so the archive holds the secret itself rather
+    # than a link, and the cleanup's shred can never reach the live file.
+    cp -L --preserve=mode,timestamps "$TEAMKB_HOME/$p" "$dest"
   fi
 done
 log "tier paths staged into $stage (${#present[@]} components)"
@@ -415,6 +420,13 @@ tar --zstd -cf "$arc" \
 log "archived: dbs + [${present[*]}] -> $(du -h "$arc" | cut -f1)"
 
 # 5. encrypt to every configured recipient, then shred the plaintext archive + staged DBs
+# Never adopt an existing file: two runs in the same second compute the same name, and the
+# cleanup deletes $enc on failure only because this run wrote it.
+if [ -e "$enc" ]; then
+  FAILURE_REASON="archive name already exists: $enc"
+  log "FATAL: $enc already exists; refusing to overwrite or adopt it"
+  exit 1
+fi
 ENC_WRITTEN=1
 "$AGE_BIN" "${AGE_RECIPIENT_ARGS[@]}" -o "$enc" "$arc"
 shred -u "$arc" 2>/dev/null || rm -f "$arc"

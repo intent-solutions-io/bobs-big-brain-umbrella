@@ -520,6 +520,38 @@ else
 fi
 assert_contains 'origin-secret absent' "$LOG_DIR/backup.log" 'an origin-secret created after staging is reported as not archived'
 
+# A symlinked secret is archived as its content and the cleanup's shred never
+# reaches the live file through the link.
+make_case symlinked-secret
+\mv -f "$TEAMKB_HOME/origin-secret" "$CASE/live-origin-secret"
+ln -s "$CASE/live-origin-secret" "$TEAMKB_HOME/origin-secret"
+live_before="$(sha256sum "$CASE/live-origin-secret" | cut -d' ' -f1)"
+if run_backup >/dev/null 2>&1; then pass 'a symlinked origin-secret backs up'; else fail 'a symlinked origin-secret backs up'; fi
+if [ -s "$CASE/live-origin-secret" ] && [ "$(sha256sum "$CASE/live-origin-secret" | cut -d' ' -f1)" = "$live_before" ]; then
+  pass 'the live target of a symlinked origin-secret is untouched'
+else
+  fail 'the live target of a symlinked origin-secret is untouched'
+fi
+
+# Two runs in the same second compute the same archive name: the second must
+# refuse, and must not delete the archive the first one wrote.
+make_case existing-archive
+cat > "$FAKEBIN/date" <<'EOF'
+#!/usr/bin/env bash
+[ "$*" = "-u +%Y%m%dT%H%M%SZ" ] && { echo 20200101T000000Z; exit 0; }
+exec /bin/date "$@"
+EOF
+chmod 700 "$FAKEBIN/date"
+mkdir -p "$BACKUP_DIR"
+printf 'earlier accepted archive\n' > "$BACKUP_DIR/teamkb-full-20200101T000000Z.tar.zst.age"
+if run_backup >/dev/null 2>&1; then fail 'a run whose archive name exists fails'; else pass 'a run whose archive name exists fails'; fi
+if [ "$(\cat "$BACKUP_DIR/teamkb-full-20200101T000000Z.tar.zst.age" 2>/dev/null)" = 'earlier accepted archive' ]; then
+  pass 'the earlier archive with the same name survives'
+else
+  fail 'the earlier archive with the same name survives'
+fi
+\rm -f "$FAKEBIN/date"
+
 # Anchor re-verify outcomes the success line must name exactly.
 make_case anchor-reverify-pass
 TEST_ANCHOR_VERIFIER="$CASE/verify-anchors.mjs" FAKE_NODE_RC=0

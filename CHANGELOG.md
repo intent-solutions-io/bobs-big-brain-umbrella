@@ -10,6 +10,12 @@ engine and plugin repos. Format based on
 
 ### Fixed
 
+- `bin/teamkb-backup.sh`: `tokens.json`, `origin-secret` and `local.json` are staged as
+  regular copies (`cp -L`), and the cleanup never shreds through a symlink, so a symlinked secret
+  is archived as its content and its live target is never wiped. A run whose archive name already
+  exists (two runs in one second) now refuses instead of adopting and later deleting the earlier
+  archive. Runbook 006 restores into a fresh `mktemp` directory, so leftovers from an interrupted
+  restore cannot be copied in.
 - `bin/teamkb-backup.sh`: a restore-gate decrypt or extract failure (for example a
   `SOPS_AGE_KEY_FILE` that does not match a recipient) now takes the normal failure path: the
   archive is deleted, the reason (`decrypt_failed` / `extract_failed`) is alerted, and the run exits
