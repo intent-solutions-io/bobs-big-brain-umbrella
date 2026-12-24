@@ -18,6 +18,7 @@ The audit trail is load-bearing. We ship a product whose entire wedge is *receip
 ## 1. The workflow (never merge blind)
 
 1. **Branch from `origin/main`.** Never commit to `main`/`develop` directly. Fetch first — local `main` is often behind (squash + dependabot merges).
+   **One exception, in another repository:** the daily blog publisher for `tons-of-skills-marketplace` may commit straight to `main`, only for files under `marketplace/src/content/blog-posts/` and only with a `content(blog):` subject. That repository's `CLAUDE.md` § "CI gate architecture" owns the rule. Everything else there, and everything here, goes through a pull request.
 2. **Commit only after tests pass** locally (the repo's `test` + `typecheck` + `lint`).
 3. **First push opens the PR** — that's what lets CI and the review bot see the diff. This push needs no other justification.
 4. **Wait for the gate:** the required CI checks **and** the AI reviewer (see §6). Do not merge on green-CI alone if a review is pending.
