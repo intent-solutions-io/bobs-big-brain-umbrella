@@ -9,8 +9,8 @@ branches; see "Re-run 2026-12-13" at the end. It is not yet in a release.
 
 **Update 2026-12-23:** re-run from the npm release (plugin 1.3.0) in four lanes; see "Re-run
 2026-12-23" at the end. Team mode through `docker compose` with the bundled HTTPS proxy passes, as
-does a mixed local-and-team setup. It found five more defects, all fixed on `main`; the npm
-fix ships in plugin 1.3.1.
+does a mixed local-and-team setup. It found five more defects, all fixed; they shipped in plugin
+1.3.1, and a re-run against the published 1.3.1 on 2026-12-24 passes (see the end).
 
 This is install-kit item 7: stand up a brand-new machine from the public docs alone, keep the
 receipts, and call a shape *supported* only after it passes.
@@ -144,7 +144,7 @@ results were checked against its raw logs by a separate reviewer, which also sca
 
 | Shape | Verdict |
 |---|---|
-| No team mode via `npx` | Supported from plugin 1.3.1 (1.3.0 installs, but its `govern` command fails). |
+| No team mode via `npx` | Supported from plugin 1.3.1 (1.3.0 installs, but its `govern` command fails); re-proven 2026-12-24. |
 | Team mode, container install with bundled HTTPS (internal CA) | Supported from registrar `main`; no registrar release contains it yet. |
 | Both | Supported (same inputs as team mode). |
 | Customer backup with off-host storage (SSH or S3-compatible) | Supported from umbrella `main` after PR #176. |
@@ -152,4 +152,24 @@ results were checked against its raw logs by a separate reviewer, which also sca
 
 **Still not exercised:** a public ACME certificate on a real domain, the bare-Linux systemd path,
 and a compile with a live provider call.
+
+## Re-run 2026-12-24: the published plugin 1.3.1
+
+Same method: fresh containers, inputs fetched from npm and GitHub, each lane checked against its raw
+logs by a separate reviewer, no secrets found, nothing left running. Inputs: `governed-second-brain@1.3.1`
+(tag `v1.3.1`, SLSA provenance), registrar `main` `d6a3c27`, `intentional-cognition-os@1.23.1`.
+
+| Lane | Result |
+|---|---|
+| Local only | **Pass.** Without a terminal and without `--yes`, `init` exits 1 and says to pass `--yes`. `TEAMKB_TENANT_ID=acme-local` builds that tenant. Capture, govern, cited search, audit verify (6 events, 2 anchors). `bootstrap.cjs govern` from the global npm install promotes 1, and exits 2 without the tenant variable. |
+| Team mode, compose plus bundled HTTPS | **Pass.** Same as 2026-12-23, and this time the server govern pass ran from the npm 1.3.1 package (processed 2, promoted 1, quarantined 1). The capture reply now names the server's scheduled govern pass. |
+| Compiler to brain hand-off (no model call) | **Pass.** A non-empty compiler spool (one candidate from a promoted report, `trustLevel low`) is admitted (`admissionRejectedFiles 0`), promoted and exported, with the batch recorded in `import_batches` and a cited `qmd://kb-curated/…` search hit. |
+
+New findings, all minor, are filed on the install-kit epic: four compiler issues (the spool dry run
+disagrees with the real emit; promoted wiki pages lack `type`, so they are skipped; the duplicate
+flag counts skipped pages; `ico audit verify` does not check spools written into the brain) and
+plugin message wording (qmd install hint, idle govern text, govern needing the tenant variable).
+
+**Still not exercised:** a compile with a live provider call, a public ACME certificate on a real
+domain, and the bare-Linux systemd path.
 
