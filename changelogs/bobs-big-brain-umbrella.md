@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/intent-solutions-io/bobs-big-brain-umbrella/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-23T23:43:26Z -->
+<!-- fetched-at: 2026-12-24T01:14:28Z -->
 
 # Changelog
 
@@ -11,6 +11,41 @@ engine and plugin repos. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Fixed
+
+- `bin/teamkb-backup.sh`: `tokens.json`, `origin-secret` and `local.json` are staged as
+  regular copies (`cp -L`), and the cleanup never shreds through a symlink, so a symlinked secret
+  is archived as its content and its live target is never wiped. A run whose archive name already
+  exists (two runs in one second) now refuses instead of adopting and later deleting the earlier
+  archive. Runbook 006 restores into a fresh `mktemp` directory, so leftovers from an interrupted
+  restore cannot be copied in.
+- `bin/teamkb-backup.sh`: a restore-gate decrypt or extract failure (for example a
+  `SOPS_AGE_KEY_FILE` that does not match a recipient) now takes the normal failure path: the
+  archive is deleted, the reason (`decrypt_failed` / `extract_failed`) is alerted, and the run exits
+  non-zero. Before, `set -e` ended the run first and left an archive that never passed the gate. A
+  missing or unreadable identity file now stops the run before the brain is read, and the EXIT trap
+  deletes any archive that did not reach the end of the gate, whatever stopped the run.
+- The backup now captures the plugin local mode's `origin-secret` (per-install HMAC key, inside the
+  age-encrypted archive like `tokens.json`) and `local.json` (recorded tenant) when present, and the
+  restore gate requires them back byte-identical. Without them a restored brain rejected the
+  captures pending in `spool/` and opened as tenant `local`.
+- The success line and the MANIFEST `components` list name only what ran and what was archived: an
+  absent compile DB, `tokens.json`, `origin-secret` or `local.json` is reported as absent, and a
+  skipped or inconclusive anchor re-verify is no longer reported as re-verified.
+- Runbook 006's restore procedure runs on a customer host with only the plugin: `age` from `PATH`,
+  `integrity_check` only on databases present in the archive (with a warning that `sqlite3` creates
+  an empty database on a missing path and prints `ok`), writer stop/start steps for hosts without
+  our systemd user unit, compiler trees copied only when present, and `origin-secret` plus
+  `local.json` restored. Found by the 2026-12-23 stranger-install proof.
+- The restore gate judges `tokens.json`, `origin-secret` and `local.json` against the staged copy,
+  not the live tree, so a plugin capture that creates `origin-secret` mid-run no longer fails a good
+  backup. A restored file that differs is reported as `*_mismatch`, not `*_missing`, and a host
+  without `cmp` is refused up front. Staged `tokens.json` and `origin-secret` are shredded at exit,
+  and the script header and runbook no longer claim plaintext never touches durable disk (staging
+  is under `TMPDIR`); the runbook restores through `/dev/shm` and covers a custom `TEAMKB_HOME`,
+  `TEAMKB_ORIGIN_SECRET` and `TEAMKB_TENANT_ID`. 005-AT-ARCH and CLAUDE.md list the new Tier-A
+  files.
 
 ### Changed
 
