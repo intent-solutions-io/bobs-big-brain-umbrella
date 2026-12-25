@@ -20,6 +20,8 @@
 #     origin-secret             SECRET           -> archived: plugin local mode's per-install
 #                                                   HMAC key; without it pending spool captures
 #                                                   are rejected after a restore
+#     revoked-actors.json       removed people   -> archived: the team API's durable revocation
+#                                                   list; without it a restore can re-admit them
 #     local.json                recorded tenant  -> archived: without it a restored brain opens
 #                                                   as tenant "local"
 #   Tier B — expensive-derived, cheaper to restore than recompute:
@@ -140,7 +142,8 @@ LIVENESS_SKIPPED="$LIVENESS_DIR/teamkb-backup.skipped"
 # receipts trust root (R4/e06.11); DISTINCT from brain/audit (the ICO receipts).
 # `origin-secret` + `local.json` belong to the plugin's local mode (src/local-server.ts,
 # src/local-config.ts): the per-install key that signs captures, and the recorded tenant.
-TIER_A_PATHS=(brain/raw brain/audit spool tokens.json audit origin-secret local.json)
+# `revoked-actors.json` is the team API's: it is applied to tokens.json at boot.
+TIER_A_PATHS=(brain/raw brain/audit spool tokens.json audit origin-secret local.json revoked-actors.json)
 TIER_B_PATHS=(brain/wiki feedback eval-anchor corpus-machine)
 
 mkdir -p "$BACKUP_DIR" "$LOGDIR"
@@ -378,7 +381,7 @@ for p in "${present[@]}"; do
       cp -a "$TEAMKB_HOME/$p" "$dest"
     fi
   else
-    # Files (tokens.json, origin-secret, local.json) are staged as independent regular
+    # Files (tokens.json, origin-secret, local.json, revoked-actors.json) are staged as independent regular
     # copies: -L dereferences a symlink, so the archive holds the secret itself rather
     # than a link, and the cleanup's shred can never reach the live file.
     cp -L --preserve=mode,timestamps "$TEAMKB_HOME/$p" "$dest"
@@ -484,8 +487,9 @@ compile_tree_required() { [ "$PROFILE" != customer ] || [ -d "$TEAMKB_HOME/brain
 # Plugin local mode: the per-install origin secret and the recorded tenant. When
 # the source has them, the restored copy must be byte-identical to what was
 # archived; a different secret rejects every pending capture, a missing
-# local.json reopens the brain as tenant "local".
-for f in origin-secret local.json; do
+# local.json reopens the brain as tenant "local", and a missing or altered
+# revoked-actors.json lets a removed person's token work again.
+for f in origin-secret local.json revoked-actors.json; do
   [ -e "$stage/$f" ] || continue
   if [ ! -s "$rdir/$f" ]; then
     fail="$fail ${f//[.-]/_}_missing"
@@ -537,7 +541,7 @@ fi
 # secret or local.json, and a skipped anchor re-verify, are named as such.
 if [ "$ico_tables" != "-" ]; then db_check="govern+compile integrity verified"; else db_check="govern integrity verified (no compile DB, not archived)"; fi
 present_check() { if [ -e "$stage/$1" ]; then printf '%s %s' "$1" "$2"; else printf '%s absent' "$1"; fi; }
-log "restore round-trip OK: $db_check, corpus($raw_files)/audit($audit_files)/spool($spool_files)/anchor($anchor_files)/eval-anchor($eval_anchor_files)/corpus-machine($corpus_machine_files) restored on tmpfs, $(present_check tokens.json present), $(present_check origin-secret matched), $(present_check local.json matched), $anchor_check"
+log "restore round-trip OK: $db_check, corpus($raw_files)/audit($audit_files)/spool($spool_files)/anchor($anchor_files)/eval-anchor($eval_anchor_files)/corpus-machine($corpus_machine_files) restored on tmpfs, $(present_check tokens.json present), $(present_check origin-secret matched), $(present_check local.json matched), $(present_check revoked-actors.json matched), $anchor_check"
 RUN_ACCEPTED=1
 
 # 5b. refresh the umbrella system map's live-stats block now that the brain is

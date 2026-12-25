@@ -138,7 +138,7 @@ raw corpus (brain/raw/)
 
 | Bucket | Items |
 |---|---|
-| **A — MUST back up** (non-reproducible source of truth) | `teamkb.db` (+`-wal`/`-shm`), `brain/.ico/state.db`, `brain/raw/`, `brain/audit/`, `spool/`, `audit/` (external anchor + git witness), `local.json` (plugin local mode's recorded tenant) |
+| **A — MUST back up** (non-reproducible source of truth) | `teamkb.db` (+`-wal`/`-shm`), `brain/.ico/state.db`, `brain/raw/`, `brain/audit/`, `spool/`, `audit/` (external anchor + git witness), `local.json` (plugin local mode's recorded tenant), `revoked-actors.json` (team API's removed people) |
 | **B — SHOULD back up** (expensive to regenerate) | `brain/wiki/` (re-running Claude compile ≈ $50–200 + hours), `feedback/`, `eval-anchor/` (frozen eval snapshot + dense prebuilt), `corpus-machine/` |
 | **C — SKIP** (cheaply derived/rebuildable) | `kb-export/` (re-run git-exporter), `qmd-index/` (re-run qmd index), `curated_memories_fts*` (trigger-rebuilt), empty `brain/{outputs,recall,tasks}/`, `backups/` (don't back up the backup), and the ICO mount clones at `~/.local/share/ico/mounts/<mount>` (outside `~/.teamkb`; each is a clone of a repo's `origin/main` that the nightly maintenance wrapper fast-forwards; re-clone them per compiler runbook 042 § Production mounts) |
 | **SECRET — handle separately** | `tokens.json` and `origin-secret` (plugin local mode's per-install HMAC key for capture provenance) → archived inside the age-encrypted backup (whole archive encrypted); also SOPS-encrypt at rest, exclude from any plaintext set, rotate if exposed |
@@ -155,7 +155,8 @@ populated) are source-of-truth; `memory_links`, `export_state`, `schema_migratio
 (`~/.teamkb/backups/teamkb-full-<UTC>.tar.zst.age`):
 
 - **Tier A** (`teamkb.db` + `brain/.ico/state.db`, both quiesced via `VACUUM INTO`; `brain/raw/` +
-  `brain/audit/` + `spool/` + `audit/` + `tokens.json` + `origin-secret` + `local.json`, each when
+  `brain/audit/` + `spool/` + `audit/` + `tokens.json` + `origin-secret` + `local.json` +
+  `revoked-actors.json`, each when
   present) **+ Tier B** (`brain/wiki/`,
   `feedback/`, `eval-anchor/`, `corpus-machine/`); Tier-C derived dirs skipped.
 - **Encrypted to two recipients** — the dev-box SOPS key (`age1me3v…`) and the VPS host key
