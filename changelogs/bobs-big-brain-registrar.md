@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-25T09:27:32Z -->
+<!-- fetched-at: 2026-12-25T10:35:35Z -->
 
 # Changelog
 
@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The hold-expiry notifier says when its approval is the problem. A lapsed approval now returns
+  `refusalReason: approval_expired` with the date and a plain stderr line; before, it was the same
+  generic refusal as any other fault. In the last three days of an approval the scan still runs
+  but exits 4, so whatever watches the job asks for a renewal before warnings stop.
 - The "qmd binary not found" message now gives the pinned npm install command
   (`npm install -g @tobilu/qmd@2.9.0`, from `PINNED_QMD_VERSION`) instead of an unpinned Bun one, so
   it installs the version this release is checked against and matches the docs.

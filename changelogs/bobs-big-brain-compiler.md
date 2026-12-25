@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-compiler/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-25T09:27:32Z -->
+<!-- fetched-at: 2026-12-25T10:35:35Z -->
 
 # Changelog
 
@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- Two spool emits in the same second no longer overwrite each other. Batch names gain a random
+  suffix (`spool-<timestamp>-<8 hex>.jsonl`). Before, a second emit, from the same workspace or
+  another sharing `~/.teamkb/spool`, replaced a batch the first run had already recorded as sent.
 - The hand-off to the Registrar now does what it reports:
   - `ico promote` stamps the page `type` that `ico spool emit` needs. Promoted pages were always
     skipped with `MISSING_TYPE`; pages promoted by earlier versions are now typed by their wiki
