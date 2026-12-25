@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-registrar/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-24T01:39:17Z -->
+<!-- fetched-at: 2026-12-25T09:17:28Z -->
 
 # Changelog
 
@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The "qmd binary not found" message now gives the pinned npm install command
+  (`npm install -g @tobilu/qmd@2.9.0`, from `PINNED_QMD_VERSION`) instead of an unpinned Bun one, so
+  it installs the version this release is checked against and matches the docs.
 - Deploy README: the team govern pass needs plugin 1.3.1 or later. Its npm package now ships
   `plugin-runtime/govern.cjs`; the example checkout moves to tag `v1.3.1`.
 - The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) (v0.1.2+ on
