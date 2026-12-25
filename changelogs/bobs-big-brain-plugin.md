@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-25T09:17:28Z -->
+<!-- fetched-at: 2026-12-25T09:25:58Z -->
 
 # Changelog
 
@@ -11,6 +11,15 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- Messages read correctly on a server as well as in an agent session. An idle `govern` pass says new
+  captures are handled by the next pass, instead of telling a cron job to run `brain_govern`. The
+  missing-qmd message gives the pinned npm install command instead of an unpinned Bun one (bundle
+  rebuilt from registrar `4be009a`).
+- README: `govern` needs `TEAMKB_TENANT_ID` even when `local.json` records a tenant, and on a team
+  server without qmd on the host the "index not refreshed" line is expected.
 
 ## [1.3.1] - 2026-12-23
 
