@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-compiler/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-25T09:25:58Z -->
+<!-- fetched-at: 2026-12-25T09:27:32Z -->
 
 # Changelog
 
@@ -24,6 +24,17 @@
 
 ### Fixed
 
+- The hand-off to the Registrar now does what it reports:
+  - `ico promote` stamps the page `type` that `ico spool emit` needs. Promoted pages were always
+    skipped with `MISSING_TYPE`; pages promoted by earlier versions are now typed by their wiki
+    directory.
+  - `ico spool emit --dry-run` leaves out, and lists, pages a live run would quarantine for having
+    no receipt. It used to promise candidates the live run never emitted. It still moves nothing.
+  - A page is no longer flagged a suspected duplicate of one that can never be emitted.
+  - `ico audit verify` also checks batches written outside the workspace, including the default
+    `~/.teamkb/spool`, using the output directory in the chained trace. Batches already ingested
+    are counted (`spoolBatchesMovedOn`), not reported as breaks.
+  - The quickstart's `ico ingest` step passes `--yes`, so it works in scripts and CI.
 - The nightly inbox review no longer times out waiting on background work. The tool
   allow-list approved tools but removed none, so under `dontAsk` the review agent could
   start a background subagent and a scheduled wakeup; `claude -p` then waited until the
