@@ -1,6 +1,6 @@
 <!-- fetched by CI — DO NOT HAND-EDIT. Source of truth: the repo's own CHANGELOG.md. -->
 <!-- source: https://raw.githubusercontent.com/jeremylongshore/bobs-big-brain-plugin/main/CHANGELOG.md -->
-<!-- fetched-at: 2026-12-25T10:49:53Z -->
+<!-- fetched-at: 2026-12-25T17:52:29Z -->
 
 # Changelog
 
@@ -11,6 +11,13 @@ installable Claude Code plugin (a local stdio MCP server); the engines it bundle
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- `govern` reports `flaggedEarlier`: how many flagged candidates the previous sweep had already
+  flagged. They stay in the inbox until someone reviews them, so the same items used to look like
+  new findings every night. The message now reads "5 flagged (1 new, 4 still waiting for review)". The bundle is
+  rebuilt from registrar `4bef073`.
 
 ### Changed
 
