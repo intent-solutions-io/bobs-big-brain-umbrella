@@ -74,6 +74,7 @@ make_case() {
   printf 'per-install-hmac-key\n' > "$TEAMKB_HOME/origin-secret"
   chmod 600 "$TEAMKB_HOME/origin-secret"
   printf '{ "tenantId": "acme" }\n' > "$TEAMKB_HOME/local.json"
+  printf '[{"actor":"removed-person"}]\n' > "$TEAMKB_HOME/revoked-actors.json"
   printf 'age-key\n' > "$CASE/age.key"
   printf 'some-other-key\n' > "$CASE/wrong-age.key"
 
@@ -166,7 +167,7 @@ wipe() { [[ ! -d "$destination/$1" ]] || find "$destination/$1" -type f -delete;
 case "${FAKE_TAR_MODE:-ok}" in
   corrupt)
     for d in brain/raw brain/audit audit eval-anchor corpus-machine spool; do wipe "$d"; done
-    rm -f "$destination/tokens.json" "$destination/origin-secret" "$destination/local.json"
+    rm -f "$destination/tokens.json" "$destination/origin-secret" "$destination/local.json" "$destination/revoked-actors.json"
     ;;
   missing-spool) rm -rf "$destination/spool" ;;
   missing-eval) wipe eval-anchor ;;
@@ -174,6 +175,8 @@ case "${FAKE_TAR_MODE:-ok}" in
   missing-origin) rm -f "$destination/origin-secret" ;;
   altered-origin) printf 'a-different-key\n' > "$destination/origin-secret" ;;
   missing-local) rm -f "$destination/local.json" ;;
+  missing-revoked) rm -f "$destination/revoked-actors.json" ;;
+  altered-revoked) printf '[]\n' > "$destination/revoked-actors.json" ;;
 esac
 exit 0
 EOF
@@ -377,11 +380,12 @@ LISTING="$CASE/archive.list"
 tar -tvf "$ARCHIVE" > "$LISTING"
 assert_contains 'origin-secret' "$LISTING" 'origin-secret is archived'
 assert_contains 'local.json' "$LISTING" 'local.json is archived'
+assert_contains 'revoked-actors.json' "$LISTING" 'the revocation list is archived'
 grep -E ' origin-secret$' "$LISTING" | grep -q '^-rw-------' \
   && pass 'origin-secret keeps mode 0600 in the archive' || fail 'origin-secret keeps mode 0600 in the archive'
 tar -xOf "$ARCHIVE" MANIFEST.txt > "$CASE/manifest.txt"
 assert_contains 'components: dbs/teamkb.db dbs/ico-state.db ' "$CASE/manifest.txt" 'MANIFEST lists the compile DB when it was archived'
-assert_contains 'origin-secret matched, local.json matched' "$LOG_DIR/backup.log" 'restore gate compares origin-secret and local.json'
+assert_contains 'origin-secret matched, local.json matched, revoked-actors.json matched' "$LOG_DIR/backup.log" 'restore gate compares origin-secret, local.json and the revocation list'
 assert_contains 'restored anchor re-verify SKIPPED (verifier or node absent)' "$LOG_DIR/backup.log" 'a skipped anchor re-verify is reported as skipped'
 if grep -q 'restored anchor re-verified against restored chain' "$LOG_DIR/backup.log"; then
   fail 'success line does not claim an anchor re-verify that did not run'
@@ -500,7 +504,7 @@ assert_contains 'restore round-trip failed: extract_failed' "$AF_LOG" 'an extrac
 
 # Plugin local mode files: when the source has them, the restored copy must be
 # the archived one.
-for mode_case in missing-origin:origin_secret_missing altered-origin:origin_secret_mismatch missing-local:local_json_missing; do
+for mode_case in missing-origin:origin_secret_missing altered-origin:origin_secret_mismatch missing-local:local_json_missing missing-revoked:revoked_actors_json_missing altered-revoked:revoked_actors_json_mismatch; do
   make_case "${mode_case%%:*}"
   FAKE_TAR_MODE="${mode_case%%:*}"
   if run_backup >/dev/null 2>&1; then fail "${mode_case%%:*} fails closed"; else pass "${mode_case%%:*} fails closed"; fi
@@ -709,7 +713,7 @@ assert_file "$LIVENESS_DIR/teamkb-backup.ok" 'customer plugin-only run is restor
 # The smallest plugin-only brain: no compile DB, no tokens.json, no origin
 # secret yet, no local.json. The success line and MANIFEST name only what ran.
 make_case customer-minimal
-rm -rf "$TEAMKB_HOME/brain" "$TEAMKB_HOME/tokens.json" "$TEAMKB_HOME/origin-secret" "$TEAMKB_HOME/local.json"
+rm -rf "$TEAMKB_HOME/brain" "$TEAMKB_HOME/tokens.json" "$TEAMKB_HOME/origin-secret" "$TEAMKB_HOME/local.json" "$TEAMKB_HOME/revoked-actors.json"
 TEST_PROFILE=customer TEST_RECIPIENT=age1customerkey TEST_RECIPIENT_VPS='' TEST_ALLOW_LOCAL_ONLY=1
 if run_backup >/dev/null; then
   pass 'minimal plugin-only brain backs up and restores'
@@ -717,7 +721,7 @@ else
   fail 'minimal plugin-only brain backs up and restores'
 fi
 assert_contains 'govern integrity verified (no compile DB, not archived)' "$LOG_DIR/backup.log" 'no compile DB is reported as absent'
-assert_contains 'tokens.json absent, origin-secret absent, local.json absent' "$LOG_DIR/backup.log" 'absent local files are reported as absent'
+assert_contains 'tokens.json absent, origin-secret absent, local.json absent, revoked-actors.json absent' "$LOG_DIR/backup.log" 'absent local files are reported as absent'
 if grep -q 'govern+compile integrity verified\|tokens.json present' "$LOG_DIR/backup.log"; then
   fail 'success line claims no check that did not run'
 else

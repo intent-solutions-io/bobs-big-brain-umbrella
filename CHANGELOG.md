@@ -10,6 +10,10 @@ engine and plugin repos. Format based on
 
 ### Fixed
 
+- `bin/teamkb-backup.sh` now archives `revoked-actors.json`, the team API's list of removed people,
+  and the restore gate requires it back byte-identical. Without it, restoring an archive whose
+  `tokens.json` still held a removed person's token gave that person access again. Runbook 006 adds
+  the check to make before restarting a team server from an older archive.
 - `bin/teamkb-backup.sh`: `tokens.json`, `origin-secret` and `local.json` are staged as
   regular copies (`cp -L`), and the cleanup never shreds through a symlink, so a symlinked secret
   is archived as its content and its live target is never wiped. A run whose archive name already

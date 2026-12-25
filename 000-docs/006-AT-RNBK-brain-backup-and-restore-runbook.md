@@ -38,13 +38,15 @@ Captured (per `005-AT-ARCH` scope):
   (hash-chained compile receipts) · `spool/` (shared ICO/plugin→INTKB handoff) · `audit/`
   (external anchor log + git witness) · `tokens.json` (secret — protected by the archive's age
   encryption) · `origin-secret` (the plugin local mode's per-install HMAC key that signs each
-  capture; a secret, protected the same way) · `local.json` (the brain's recorded tenant). Each is
+  capture; a secret, protected the same way) · `local.json` (the brain's recorded tenant) ·
+  `revoked-actors.json` (the team API's list of removed people). Each is
   archived only when present: a plugin-only brain has no compile DB and no `brain/raw/` or
   `brain/audit/`, and `origin-secret` is created by the first capture or govern run. A host
   that supplies the secret through `TEAMKB_ORIGIN_SECRET` may have no file; the backup carries
   only the file, so keep that value in your own secret store. Without `origin-secret` a
   restored brain rejects the captures still pending in `spool/`; without `local.json` it opens as
-  tenant `local`.
+  tenant `local`; without `revoked-actors.json` a removed person whose token is still in the restored
+  `tokens.json` gets access back.
 - **Tier B (expensive-derived):** `brain/wiki/` (compiled markdown) · `feedback/` ·
   `eval-anchor/` (frozen eval snapshot + dense prebuilt) · `corpus-machine/`
 - **`MANIFEST.txt`** — timestamp, table counts, corpus/receipt/spool/anchor/eval-root file counts,
@@ -107,14 +109,14 @@ snapshot; `brain/raw/` and `brain/audit/` restore with the recorded file counts;
 top-level `audit/` restore with their exact recorded file counts; `audit/anchors.jsonl` is non-empty
 and, when the standalone verifier and `node` are available, re-verifies against the restored govern
 DB; `eval-anchor/` and `corpus-machine/` restore with their exact file counts when present;
-`tokens.json` is present when the source has it; `origin-secret` and `local.json`, when the source
-has them, restore byte-identical to what was archived. Any failure, including a decrypt that the
+`tokens.json` is present when the source has it; `origin-secret`, `local.json` and
+`revoked-actors.json`, when the source has them, restore byte-identical to what was archived. Any failure, including a decrypt that the
 identity cannot open or an extract that fails, → the archive is deleted (an unrestorable backup is
 worse than a missing one), the reason is alerted, and the run exits non-zero. An archive that never
 reached the end of the gate is also deleted when the run stops for any other reason.
 
 The success line names only the checks that ran: a missing compile DB, `tokens.json`,
-`origin-secret` or `local.json` is logged as absent, and a skipped or inconclusive anchor
+`origin-secret`, `local.json` or `revoked-actors.json` is logged as absent, and a skipped or inconclusive anchor
 re-verify is logged as such, never as re-verified.
 The local archive remains available when an off-host push is degraded; that degradation is logged
 and sent through `sys-backups`, while `.ok` continues to mean only that the local restore gate
@@ -181,11 +183,15 @@ for p in brain/raw brain/audit brain/wiki spool audit feedback eval-anchor corpu
   cp -a "$R/$p" ~/.teamkb/"$p"
 done
 # Secrets: keep them owner-only.
-for f in tokens.json origin-secret; do
+for f in tokens.json origin-secret revoked-actors.json; do
   [ -e "$R/$f" ] || continue
   cp "$R/$f" ~/.teamkb/"$f" && chmod 600 ~/.teamkb/"$f"
 done
 ```
+
+An archive only knows the removals made before it was taken, and archives from before 2026-12-26 carry
+no revocation list. Before restarting a team server, check `~/.teamkb/revoked-actors.json` and
+`tokens.json` against the people you have removed since.
 
 Restart the writers: on our dev box `systemctl --user start teamkb-brain-api`; on a customer host,
 start the Claude Code sessions again.
